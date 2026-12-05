@@ -42,6 +42,6 @@ checkTask($t['stage']==='review'&&$t['attempts']==0,'retry resumes stage not who
 checkTask(iqia_task_cancel($db,1,11,$id2),'cancel task');
 checkTask(iqia_task_step($db,1,11,$id2,'unused','fixture',$provider)['status']==='cancelled','cancelled task not executed');
 $id3=iqia_task_create($db,1,11,'Prueba de cancelación en curso','00000000000000000000000000000003');
-$t=iqia_task_step($db,1,11,$id3,'unused','fixture',function()use($db,$id3,$provider){iqia_task_cancel($db,1,11,$id3);return $provider('unused','', 'plan');});
+$t=iqia_task_step($db,1,11,$id3,'unused','fixture',function()use($db,$id3,$provider){iqia_task_cancel($db,1,11,$id3);return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Resultado tardío']]]]];});
 checkTask($t['status']==='cancelled'&&$t['plan']===null,'late result cannot overwrite cancellation');
 echo "All MariaDB task integration checks passed.\n";
