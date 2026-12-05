@@ -85,6 +85,19 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 const notice=document.getElementById('notice'),message=document.getElementById('message'),thread=document.getElementById('thread'),form=document.getElementById('composer'),send=form.querySelector('button[type=submit]');
 const csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
 let pending=false,learning=false;
+const canEvaluate=<?=json_encode($_SESSION['role']==='owner')?>;
+let evaluating=false,evalFinished=false;
+async function autoEvaluate(){
+ if(!canEvaluate||evalFinished||evaluating||pending||learning||document.hidden)return;
+ evaluating=true;
+ try{
+  const r=await fetch('evaluation-api.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:'{}',keepalive:true});
+  if(r.status===401||r.status===403){evalFinished=true;return;}
+  if(!r.ok){evalFinished=true;return;}
+  const d=await r.json();if(d.disabled||d.done===d.total&&!d.busy)evalFinished=true;
+ }catch(e){evalFinished=true;}finally{evaluating=false;}
+}
+if(canEvaluate){setTimeout(()=>void autoEvaluate(),20000);setInterval(()=>void autoEvaluate(),30000);}
 const thinking=document.getElementById('thinking'),thinkingTime=document.getElementById('thinking-time');
 async function learn(){
  if(learning)return;learning=true;
