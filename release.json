@@ -1,9 +1,10 @@
 {
-  "version": "0.2.0",
-  "release": "iqia-adaptive-20261204",
+  "version": "0.2.1",
+  "release": "iqia-latency-20261204",
   "features": [
-    "adaptive-routing",
-    "learning-memory"
+    "decoupled-learning",
+    "selective-semantic-recall",
+    "latency-counter"
   ],
   "date": "2026-12-04"
 }
