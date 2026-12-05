@@ -1,15 +1,15 @@
 {
-  "version": "0.3.2",
-  "release": "iqia-persistent-tasks",
+  "version": "0.3.3",
+  "release": "iqia-conversational-cognition",
   "features": [
-    "streaming",
+    "context-continuity",
+    "adaptive-conversation",
+    "contextual-memory-recall",
+    "intent-routing",
+    "live-evaluation-suite",
+    "persistent-tasks",
     "adaptive-learning",
-    "document-editor",
-    "task-planning",
-    "checkpointed-execution",
-    "task-review",
-    "retry-cancel",
-    "task-integration-tests"
+    "document-editor"
   ],
   "date": "2026-12-04"
 }
