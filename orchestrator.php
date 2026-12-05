@@ -2,15 +2,21 @@
 declare(strict_types=1);
 
 /** Conservative routing: never downgrade a substantive question solely by length. */
-function iqia_route(string $message,array $config): array {
+function iqia_route(string $message,array $config,array $history=[]): array {
     $m=trim($message);
     $max=$config['openai_reasoning_effort']??'high';
     if(!in_array($max,['low','medium','high','xhigh'],true))$max='high';
-    $greeting=(bool)preg_match('/^(?:hola|buen(?:os|as)? (?:días|dias|tardes|noches)|gracias|muchas gracias|adiós|adios)[!¡.\s]*$/iu',$m);
-    $research=(bool)preg_match('/\b(?:investiga|investigación|busca en internet|fuentes|verifica en internet|noticias|actualizado|actuales|estudio de mercado|competidores)\b/iu',$m);
-    $mode=$greeting?'quick':($research?'research':'reasoning');
-    $review=!$greeting&&(bool)preg_match('/\b(?:profundamente|exhaustiv[oa]|auditoría|audita|planifica|plan integral|estrategia integral|revisa críticamente|autocrítica|verifica los cálculos|analiza en profundidad)\b/iu',$m);
-    return ['mode'=>$mode,'effort'=>$greeting?'low':$max,'tools'=>$greeting?[]:[['type'=>'web_search','search_context_size'=>$research?'high':'medium']],'max_output_tokens'=>$greeting?1200:12000,'review'=>$review];
+    $greeting=(bool)preg_match('/^[¡!¿?\s]*(?:hola|buen(?:os|as)? (?:días|dias|tardes|noches)|gracias|muchas gracias|adiós|adios)[!¡.\s]*$/iu',$m);
+    $noWeb=(bool)preg_match('/\b(?:sin (?:usar |consultar |buscar en )?(?:internet|la web)|no (?:busques|consultes|investigues) (?:en )?(?:internet|la web)|no uses (?:internet|la web)|solo (?:con|usa) (?:el texto|la información proporcionada))\b/iu',$m);
+    $research=!$noWeb&&(bool)preg_match('/\b(?:investiga|investigación|busca en internet|fuentes|verifica en internet|noticias|actualizado|actuales|estudio de mercado|competidores|precio actual|a día de hoy)\b/iu',$m);
+    $edit=!$research&&(bool)preg_match('/^(?:traduce|reescribe|redacta|corrige (?:la ortograf[ií]a|el texto)|resume (?:este texto|lo anterior)|hazlo m[aá]s (?:corto|formal|breve)|ponlo en formato)\b/iu',$m);
+    $review=!$greeting&&!$edit&&(bool)preg_match('/\b(?:profundamente|exhaustiv[oa]|auditoría|audita|planifica|plan integral|estrategia integral|revisa críticamente|autocrítica|verifica los cálculos|analiza en profundidad)\b/iu',$m);
+    $mode=$greeting?'quick':($research?'research':($edit?'edit':'reasoning'));
+    // Do not infer low effort from short questions. Only explicit trivial or editing requests use lighter budgets.
+    $effort=$greeting?'low':$max;
+    if($edit&&in_array($max,['high','xhigh'],true)&&strlen($m)<500)$effort='medium';
+    $tools=($greeting||$noWeb||$edit)?[]:[['type'=>'web_search','search_context_size'=>$research?'high':'medium']];
+    return ['mode'=>$mode,'effort'=>$effort,'tools'=>$tools,'max_output_tokens'=>$greeting?1200:12000,'review'=>$review,'no_web'=>$noWeb];
 }
 function iqia_route_instructions(array $route): string {
     $base=' Adapta la extensión y profundidad a la tarea. Distingue evidencia, inferencias y supuestos. No adules al usuario; señala riesgos y desacuerdos pertinentes. Cuando la tarea sea compleja, comprueba cálculos, requisitos y coherencia del resultado antes de entregarlo. No reveles razonamiento privado ni afirmes haber revisado algo que no verificaste.';
