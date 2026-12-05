@@ -24,6 +24,7 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 
 .thinking[hidden]{display:none!important}.thinking{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(250,248,253,.80);backdrop-filter:blur(5px);pointer-events:none;text-align:center;padding:16px}.thinking-inner{width:min(90vw,420px);display:grid;justify-items:center;animation:iq-enter .25s ease-out}.brain-art{width:min(65vw,270px);max-height:40dvh;overflow:visible;filter:drop-shadow(0 0 28px #d7a5ff66)}.brain-float{animation:iq-float 3.1s ease-in-out infinite;transform-origin:50% 50%}.brain-eyes{transform-box:fill-box;transform-origin:center;animation:iq-blink 5s infinite}.brain-orbit{stroke-dasharray:11 260;animation:iq-orbit 2.5s linear infinite}.brain-star{transform-box:fill-box;transform-origin:center;animation:iq-spark 2s ease-in-out infinite}.brain-star.second{animation-delay:.8s}.thinking-title{font-size:clamp(19px,4.5vw,27px);font-weight:720;color:#56327b;letter-spacing:-.6px;margin-top:8px}.thinking-sub{color:#77648b;font-size:14px;margin:8px 0 0}.thinking-dots{display:flex;gap:9px;margin:20px auto 0}.thinking-dots i{width:8px;height:8px;border-radius:50%;background:#b780ea;animation:iq-spark 1.3s infinite}.thinking-dots i:nth-child(2){animation-delay:.2s}.thinking-dots i:nth-child(3){animation-delay:.4s}@keyframes iq-enter{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}@keyframes iq-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}@keyframes iq-blink{0%,44%,49%,100%{transform:scaleY(1)}46%,47%{transform:scaleY(.09)}}@keyframes iq-orbit{to{stroke-dashoffset:-271}}@keyframes iq-spark{0%,100%{opacity:.42;transform:scale(.8)}50%{opacity:1;transform:scale(1.18)}}@media(prefers-reduced-motion:reduce){.thinking-inner,.brain-float,.brain-eyes,.brain-orbit,.brain-star,.thinking-dots i{animation:none}}
 
+.doc-action{margin-top:12px;padding:7px 12px;border-radius:10px;border:1px solid #d8d8df;background:white;font-size:12px;color:#56516a}
 </style>
 </head>
 <body>
@@ -91,11 +92,30 @@ async function learn(){
 }
 function append(role,content){
   const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
-  if(role==='user'){el.textContent=content;}else{
-    const chunks=content.split(/(https?:\/\/[^\s<>]+)/g);
-    for(const s of chunks){if(/^https?:\/\//i.test(s)){const a=document.createElement('a');a.href=s;a.textContent=s;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}else el.append(document.createTextNode(s));}
-  }
+  if(role==='user')el.textContent=content;else {renderAnswer(el,content);if(content)addDocumentButton(el,content);}
   thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
+}
+function renderAnswer(el,content){
+ el.replaceChildren();
+ const tokens=content.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>]+)/g);
+ for(const t of tokens){
+   if(t.startsWith('**')&&t.endsWith('**')){const s=document.createElement('strong');s.textContent=t.slice(2,-2);el.append(s);continue;}
+   const m=t.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+   if(m||/^https?:\/\//i.test(t)){const a=document.createElement('a');a.href=m?m[2]:t;a.textContent=m?m[1]:t;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}
+   else el.append(document.createTextNode(t));
+ }
+}
+function addDocumentButton(el,content){
+ const btn=document.createElement('button');btn.type='button';btn.className='doc-action';btn.textContent='Editar como documento';btn.addEventListener('click',()=>{sessionStorage.setItem('iqia-document-draft',content);location.href='documents.php';});el.append(document.createElement('br'),btn);
+}
+async function streamAnswer(text,onEvent){
+ const r=await fetch('chat.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text,stream:true})});
+ if(r.status===401){location.href='login.php';throw new Error('Inicia sesión nuevamente.');}
+ if(!r.ok||!r.headers.get('content-type')?.includes('application/x-ndjson')){const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'Error de conexión');return d;}
+ const reader=r.body.getReader(),decoder=new TextDecoder();let buf='',final=null;
+ const handle=line=>{if(!line.trim())return;const d=JSON.parse(line);if(d.type==='error')throw new Error(d.error||'No se completó la respuesta.');if(d.type==='done')final=d;else onEvent(d);};
+ try{while(true){const {done,value}=await reader.read();if(done)break;buf+=decoder.decode(value,{stream:true});let n;while((n=buf.indexOf('\n'))>=0){handle(buf.slice(0,n));buf=buf.slice(n+1);}}buf+=decoder.decode();if(buf.trim())handle(buf);}finally{reader.releaseLock();}
+ if(!final)throw new Error('La conexión terminó antes de confirmar el guardado. Recarga para comprobar el historial.');return final;
 }
 async function request(options={}){
  const r=await fetch('chat.php',{cache:'no-store',credentials:'same-origin',...options});
@@ -111,8 +131,17 @@ form.addEventListener('submit',async e=>{
  e.preventDefault();const text=message.value.trim();if(!text||pending||send.disabled)return;
  pending=true;send.disabled=true;message.readOnly=true;notice.classList.remove('error');notice.textContent='IQIA está razonando…';
  const sent=append('user',text),started=Date.now();message.value='';thinkingTime.textContent='Preparando tu respuesta';thinking.hidden=false;
- const timer=setInterval(()=>{const elapsed=Math.floor((Date.now()-started)/1000);notice.textContent='IQIA está razonando…';thinkingTime.textContent='Preparando tu respuesta · '+elapsed+' s';},1000);
- try{const data=await request({method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text})});append('assistant',data.answer);notice.textContent='Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();}catch(e){sent.remove();message.value=text;showError(e);}finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;message.focus();}
+ let stage='Preparando tu respuesta',draft='',bubble=null;
+ const timer=setInterval(()=>{const elapsed=Math.floor((Date.now()-started)/1000);thinkingTime.textContent=stage+' · '+elapsed+' s';notice.textContent=stage+' · '+elapsed+' s';},1000);
+ try{
+  const data=await streamAnswer(text,d=>{
+   if(d.type==='stage'){stage=d.text;thinkingTime.textContent=stage;if(d.text.includes('recuperando el borrador')&&bubble){bubble.textContent='Recuperando el borrador…';draft='';}}
+   if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;bubble.textContent=draft;thread.scrollTop=thread.scrollHeight;stage='Redactando respuesta';}
+  });
+  if(!bubble)bubble=append('assistant','');renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);
+  notice.textContent='Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();
+ }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=text;showError(e);}
+ finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;message.focus();}
 });
 message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.getElementById('voice').addEventListener('click',()=>{notice.classList.remove('error');notice.textContent='La conversación por voz todavía no está conectada.';});
