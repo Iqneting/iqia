@@ -26,6 +26,31 @@ function docx_export(string $title,string $body): void {
         header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');header('Content-Disposition: attachment; filename="IQIA-documento.docx"');header('Content-Length: '.filesize($f));readfile($f);
     }finally{@unlink($f);}exit;
 }
+function xlsx_export(string $body): void {
+    if(!class_exists('ZipArchive')){http_response_code(503);exit('La extensión ZIP de PHP no está disponible.');}
+    $rows=preg_split('/\r\n|\n|\r/',$body);if(count($rows)>2000){http_response_code(422);exit('Máximo 2,000 filas.');}
+    $sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+    foreach($rows as $i=>$line){
+        $cells=explode("\t",$line);if(count($cells)>100){http_response_code(422);exit('Máximo 100 columnas.');}
+        $sheet.='<row r="'.($i+1).'">';
+        foreach($cells as $j=>$cell){$n=$j+1;$col='';while($n>0){$n--;$col=chr(65+$n%26).$col;$n=intdiv($n,26);}
+            $ref=$col.($i+1);
+            if(preg_match('/^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,4})?$/D',$cell))$sheet.='<c r="'.$ref.'"><v>'.$cell.'</v></c>';
+            else $sheet.='<c r="'.$ref.'" t="inlineStr"><is><t xml:space="preserve">'.doc_xml($cell).'</t></is></c>';
+        }$sheet.='</row>';
+    }$sheet.='</sheetData></worksheet>';
+    $f=tempnam(sys_get_temp_dir(),'iqia-xlsx-');if($f===false)throw new RuntimeException('tempfile');
+    $zip=new ZipArchive();try{
+        if($zip->open($f,ZipArchive::OVERWRITE)!==true)throw new RuntimeException('zip');
+        $zip->addFromString('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+        $zip->addFromString('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+        $zip->addFromString('xl/workbook.xml','<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="IQIA" sheetId="1" r:id="rId1"/></sheets></workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+        $zip->addFromString('xl/worksheets/sheet1.xml',$sheet);if(!$zip->close())throw new RuntimeException('zip_close');
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');header('Content-Disposition: attachment; filename="IQIA-tabla.xlsx"');header('Content-Length: '.filesize($f));readfile($f);
+    }finally{@unlink($f);}exit;
+}
+
 try{
     doc_schema($db);
     if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -65,7 +90,8 @@ try{
     }
     $id=(int)($_GET['id']??0);$doc=['id'=>0,'title'=>'','body'=>'','revision'=>0];
     if($id>0){$q=$db->prepare('SELECT id,title,body,revision FROM iqia_documents WHERE company_id=? AND user_id=? AND id=?');$q->execute([$cid,$uid,$id]);$doc=$q->fetch();if(!$doc){http_response_code(404);exit('Documento no disponible.');}}
-    if(isset($_GET['export'])&&$id>0)docx_export($doc['title'],$doc['body']);
+    if(($_GET['export']??'')==='xlsx'&&$id>0)xlsx_export($doc['body']);
+    if(($_GET['export']??'')==='word'&&$id>0)docx_export($doc['title'],$doc['body']);
     $q=$db->prepare('SELECT id,title FROM iqia_documents WHERE company_id=? AND user_id=? ORDER BY updated_at DESC LIMIT 50');$q->execute([$cid,$uid]);$docs=$q->fetchAll();
 }catch(Throwable $e){error_log('IQIA docs: '.get_class($e).' / '.$e->getCode());if($_SERVER['REQUEST_METHOD']==='POST')doc_json(['error'=>'No fue posible completar la operación. Tu texto no se ha reemplazado.'],503);http_response_code(503);exit('Editor temporalmente no disponible.');}
 ?><!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Documentos · IQIA</title><style>
@@ -73,7 +99,7 @@ try{
 </style></head><body><main><header><a href="index.php">← Conversación</a><h1>Documentos IQIA</h1><a href="documents.php">Nuevo</a></header>
 <select id="saved" aria-label="Documentos guardados"><option value="">Mis documentos guardados</option><?php foreach($docs as $d):?><option value="<?=(int)$d['id']?>"><?=iqia_e($d['title'])?></option><?php endforeach;?></select>
 <p><input id="title" maxlength="180" placeholder="Título del documento" value="<?=iqia_e($doc['title'])?>"></p><textarea id="body" aria-label="Contenido"><?=iqia_e($doc['body'])?></textarea>
-<div class="actions"><button class="primary" id="save">Guardar</button><button id="word">Word .docx</button><button id="txt">Texto</button><button id="pdf">Imprimir / PDF</button></div>
+<div class="actions"><button class="primary" id="save">Guardar</button><button id="word">Word .docx</button><button id="xlsx" title="Exporta texto tabulado a Excel">Excel .xlsx</button><button id="txt">Texto</button><button id="pdf">Imprimir / PDF</button></div>
 <div class="edit"><input id="instruction" placeholder="Pide a IQIA que redacte o modifique el documento"><button id="revise">Aplicar IA</button><button id="undo" disabled>Deshacer</button></div><p class="status" id="status" role="status"></p></main><div id="print"></div>
 <script>
 const $=id=>document.getElementById(id),csrf=<?=json_encode($csrf,JSON_HEX_TAG)?>;let id=<?=(int)$doc['id']?>,revision=<?=(int)$doc['revision']?>,busy=false,previous=null,dirty=false;
@@ -85,6 +111,7 @@ async function call(action,extra={}){const r=await fetch('documents.php',{method
 async function run(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(x=>x.disabled=true);title.readOnly=body.readOnly=true;try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;document.querySelectorAll('button').forEach(x=>x.disabled=false);$('undo').disabled=previous===null;title.readOnly=body.readOnly=false;}}
 async function save(){const d=await call('save');id=d.id;revision=d.revision;dirty=false;history.replaceState(null,'','documents.php?id='+id);status.textContent='Documento guardado.';}
 $('save').onclick=()=>run(save);$('word').onclick=()=>run(async()=>{await save();const a=document.createElement('a');a.href='documents.php?id='+id+'&export=word';a.click();});
+$('xlsx').onclick=()=>run(async()=>{if(!body.value.includes('\t'))throw new Error('Pide a IQIA convertir el contenido a una tabla TSV (columnas separadas por tabuladores) antes de exportar.');await save();const a=document.createElement('a');a.href='documents.php?id='+id+'&export=xlsx';a.click();});
 $('txt').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([title.value+'\n\n'+body.value],{type:'text/plain;charset=utf-8'}));a.download='IQIA-documento.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
 $('pdf').onclick=()=>{$('print').textContent=title.value+'\n\n'+body.value;window.print();};
 $('revise').onclick=()=>run(async()=>{status.textContent='IQIA está editando…';const d=await call('revise',{instruction:$('instruction').value});previous=body.value;body.value=d.body;dirty=true;status.textContent='Edición lista. Revísala antes de guardar.';});
