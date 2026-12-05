@@ -22,8 +22,8 @@ $p=['model'=>'fixture','instructions'=>'Base','input'=>[['role'=>'user','content
 $n=0;$events=[];
 $r=iqia_decision_response('fixture',$p,function($d)use(&$events){$events[]=$d;},function($k,$payload,$emit,$timeout)use(&$n,$fixture){
     $n++;
-    if($n===1){checkDecision(isset($payload['tools'])&&$payload['max_output_tokens']===7000,'bounded first pass');return decisionResult(json_encode($fixture));}
-    checkDecision(!isset($payload['tools']),'no duplicate research');
+    if($n===1){checkDecision(isset($payload['tools'])&&$payload['max_output_tokens']===7000,'bounded first pass');checkDecision(($payload['text']['format']['strict']??false)===true&&$payload['text']['format']['type']==='json_schema','structured machine-facing first pass');return decisionResult(json_encode($fixture));}
+    checkDecision(!isset($payload['tools']),'no duplicate research');checkDecision(!isset($payload['text']['format']),'final output not constrained to internal JSON');
     checkDecision(count($payload['input'])===3,'review sees original and alternatives');
     return decisionResult('Recomiendo una prueba controlada de la opción B.');
 });
