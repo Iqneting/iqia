@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/auth.php';
+iqia_require_user();
 header('Content-Type: text/html; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
@@ -21,7 +23,7 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 </style>
 </head>
 <body>
-<header><div class="brand">IQ<span>IA</span></div><div class="status"><span class="dot"></span>Versión inicial</div></header>
+<header><div class="brand">IQ<span>IA</span></div><form method="post" action="login.php"><input type="hidden" name="csrf" value="<?=iqia_e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="logout"><button class="icon" type="submit" aria-label="Cerrar sesión" title="Cerrar sesión">↗</button></form></header>
 <main><section class="center" aria-labelledby="welcome">
 <div class="mark" aria-hidden="true">iq.</div>
 <h1 id="welcome">¿En qué te puedo ayudar?</h1>
