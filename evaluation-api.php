@@ -21,7 +21,7 @@ try{
     if(!$manual&&(int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()!==1)eval_json(['disabled'=>true]);
     $config=iqia_ai_config($cid);
     if(empty($config['openai_api_key']))eval_json(['disabled'=>true]);
-    ignore_user_abort(true);@set_time_limit(80);
+    ignore_user_abort(true);@set_time_limit(150);
     eval_json(iqia_eval_step($db,$cid,$config));
 }catch(DomainException $e){eval_json(['error'=>$e->getMessage()],422);}
 catch(Throwable $e){error_log('IQIA eval endpoint: '.get_class($e).' / '.$e->getCode());eval_json(['error'=>'Evaluación temporalmente no disponible.'],503);}
