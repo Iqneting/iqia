@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+function iqia_ai_path(int $company): string {
+    if($company<1)throw new RuntimeException('invalid_company');
+    return dirname(__DIR__).'/iqia-ai-company-'.$company.'.json';
+}
+function iqia_ai_config(int $company): array {
+    $path=iqia_ai_path($company);
+    if(!is_file($path))return [];
+    $raw=file_get_contents($path);
+    if($raw===false)throw new RuntimeException('private_config_unreadable');
+    $config=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+    if(!is_array($config))throw new RuntimeException('private_config_invalid');
+    return $config;
+}
+function iqia_ai_save(int $company,string $key): void {
+    $path=iqia_ai_path($company);
+    $dir=dirname($path);
+    if(!is_writable($dir))throw new DomainException('Hostinger no permite escribir fuera de public_html. Se requieren permisos de escritura en la carpeta privada.');
+    $temp=$dir.'/.iqia-ai-'.bin2hex(random_bytes(20));
+    $old=umask(0077);
+    try {
+        $fp=fopen($temp,'x');
+        if(!$fp)throw new RuntimeException('private_file_create_failed');
+        try {
+            $data=json_encode(['openai_api_key'=>$key,'openai_model'=>'gpt-6.2-astra','openai_reasoning_effort'=>'high'],JSON_THROW_ON_ERROR);
+            if(fwrite($fp,$data)!==strlen($data)||!fflush($fp))throw new RuntimeException('private_file_write_failed');
+        } finally {fclose($fp);}
+        if(!chmod($temp,0600)||!rename($temp,$path))throw new RuntimeException('private_file_save_failed');
+    } finally {
+        umask($old);
+        if(is_file($temp))unlink($temp);
+    }
+}
