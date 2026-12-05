@@ -1,16 +1,20 @@
 {
-  "version": "0.3.5",
-  "release": "iqia-decision-engine",
+  "version": "0.3.6",
+  "release": "iqia-intelligence-robustness",
   "features": [
     "context-continuity",
     "adaptive-conversation",
     "persistent-tasks",
     "adaptive-learning",
-    "live-evaluation",
     "multistrategy-decisions",
     "critical-review",
     "experience-recall",
-    "decision-live-evaluation"
+    "bounded-initiative",
+    "transient-interaction-adaptation",
+    "scheduler-cli",
+    "worker-heartbeat",
+    "16-live-evaluation-cases",
+    "robustness-tests"
   ],
   "date": "2026-12-04"
 }
