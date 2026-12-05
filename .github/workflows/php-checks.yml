@@ -3,14 +3,40 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: local-ci-root-only
+          MARIADB_DATABASE: iqia_test
+          MARIADB_USER: iqia_test
+          MARIADB_PASSWORD: iqia_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v4
       - name: PHP syntax
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
       - name: Intelligence unit checks
         run: php tests/intelligence.php
+      - name: MariaDB driver
+        run: php -r "exit(extension_loaded('pdo_mysql') ? 0 : 1);" || (sudo apt-get update && sudo apt-get install -y php-mysql)
+      - name: Learning integration checks
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+        run: php tests/learning-integration.php
