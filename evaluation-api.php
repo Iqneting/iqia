@@ -11,7 +11,13 @@ try{
     $db=iqia_db();$q=$db->prepare('SELECT role FROM iqia_users WHERE company_id=? AND id=?');$q->execute([$cid,$uid]);
     if($q->fetchColumn()!=='owner')eval_json(['error'=>'Acceso exclusivo del propietario.'],403);
     iqia_eval_schema($db);
-    if($_SERVER['REQUEST_METHOD']==='GET')eval_json(iqia_eval_report($db,$cid));
+    if($_SERVER['REQUEST_METHOD']==='GET'){
+        $report=iqia_eval_report($db,$cid);
+        if((int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()===1){
+            try{$health=$db->query("SELECT last_started,last_finished,last_errors FROM iqia_worker_health WHERE id=1")->fetch();$report['worker']=$health?:null;}catch(Throwable $e){$report['worker']=null;}
+        }
+        eval_json($report);
+    }
     if($_SERVER['REQUEST_METHOD']!=='POST')eval_json(['error'=>'Método no permitido.'],405);
     if(!hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))eval_json(['error'=>'Sesión vencida.'],403);
     $v=json_decode((string)file_get_contents('php://input',false,null,0,4096),true);
