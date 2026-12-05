@@ -45,6 +45,7 @@ function iqia_result_text(array $r): string {
     return trim(implode("\n\n",$parts));
 }
 function iqia_verified_response(string $key,array $payload,array $route,?callable $emit): array {
+    if(!empty($route['decision'])){require_once __DIR__.'/decision-engine.php';return iqia_decision_response($key,$payload,$emit);}
     if(empty($route['review']))return iqia_response_call($key,$payload,$emit,105);
     if($emit)$emit(['type'=>'stage','text'=>'Preparando y analizando el problema']);
     $draft=$payload;$draft['instructions'].=' Organiza los requisitos y alternativas; entrega un borrador completo que pueda ser revisado por otro paso.';
