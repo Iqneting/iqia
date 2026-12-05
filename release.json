@@ -1,15 +1,14 @@
 {
-  "version": "0.3.3",
-  "release": "iqia-conversational-cognition",
+  "version": "0.3.4",
+  "release": "iqia-cognition-evaluation",
   "features": [
     "context-continuity",
     "adaptive-conversation",
-    "contextual-memory-recall",
-    "intent-routing",
-    "live-evaluation-suite",
     "persistent-tasks",
     "adaptive-learning",
-    "document-editor"
+    "live-evaluation",
+    "evaluation-report",
+    "bounded-automatic-evaluation"
   ],
   "date": "2026-12-04"
 }
