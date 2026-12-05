@@ -1,16 +1,15 @@
 {
-  "version": "0.3.1",
-  "release": "iqia-adaptive-learning",
+  "version": "0.3.2",
+  "release": "iqia-persistent-tasks",
   "features": [
     "streaming",
-    "selective-review",
-    "planning",
+    "adaptive-learning",
     "document-editor",
-    "durable-learning-cursor",
-    "structured-extraction",
-    "deduplication",
-    "corrections",
-    "mariadb-integration-tests"
+    "task-planning",
+    "checkpointed-execution",
+    "task-review",
+    "retry-cancel",
+    "task-integration-tests"
   ],
   "date": "2026-12-04"
 }
