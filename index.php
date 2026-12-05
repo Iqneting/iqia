@@ -44,14 +44,18 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 'use strict';
 const notice=document.getElementById('notice'),message=document.getElementById('message'),thread=document.getElementById('thread'),form=document.getElementById('composer'),send=form.querySelector('button[type=submit]');
 const csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
-let pending=false;
+let pending=false,learning=false;
+async function learn(){
+ if(learning)return;learning=true;
+ try{await fetch('learn-worker.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},keepalive:true});}catch(e){}finally{learning=false;}
+}
 function append(role,content){
   const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
   if(role==='user'){el.textContent=content;}else{
     const chunks=content.split(/(https?:\/\/[^\s<>]+)/g);
     for(const s of chunks){if(/^https?:\/\//i.test(s)){const a=document.createElement('a');a.href=s;a.textContent=s;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}else el.append(document.createTextNode(s));}
   }
-  thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;
+  thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
 }
 async function request(options={}){
  const r=await fetch('chat.php',{cache:'no-store',credentials:'same-origin',...options});
@@ -61,12 +65,14 @@ async function request(options={}){
 function showError(e){notice.textContent=e.message||'Error de conexión.';notice.classList.add('error');}
 async function load(){
  send.disabled=true;
- try{const data=await request();for(const m of data.messages||[])append(m.role,m.content);}catch(e){showError(e);}finally{send.disabled=false;}
+ try{const data=await request();for(const m of data.messages||[])append(m.role,m.content);if((data.messages||[]).length)void learn();}catch(e){showError(e);}finally{send.disabled=false;}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const text=message.value.trim();if(!text||pending||send.disabled)return;
  pending=true;send.disabled=true;message.readOnly=true;notice.classList.remove('error');notice.textContent='IQIA está razonando…';
- try{const data=await request({method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text})});append('user',text);append('assistant',data.answer);message.value='';notice.textContent='Conversación guardada.';}catch(e){showError(e);}finally{pending=false;send.disabled=false;message.readOnly=false;message.focus();}
+ const sent=append('user',text),started=Date.now();message.value='';
+ const timer=setInterval(()=>{notice.textContent='IQIA está razonando… '+Math.floor((Date.now()-started)/1000)+' s';},1000);
+ try{const data=await request({method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text})});append('assistant',data.answer);notice.textContent='Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();}catch(e){sent.remove();message.value=text;showError(e);}finally{clearInterval(timer);pending=false;send.disabled=false;message.readOnly=false;message.focus();}
 });
 message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.getElementById('voice').addEventListener('click',()=>{notice.classList.remove('error');notice.textContent='La conversación por voz todavía no está conectada.';});
