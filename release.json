@@ -1,11 +1,14 @@
 {
-  "version": "0.2.2",
-  "release": "iqia-brain-animation",
+  "version": "0.3.0",
+  "release": "iqia-intelligence-tools",
   "features": [
-    "decoupled-learning",
-    "selective-semantic-recall",
-    "latency-counter",
-    "animated-brain"
+    "streaming",
+    "selective-review",
+    "planning",
+    "document-editor",
+    "docx",
+    "xlsx-tsv",
+    "print-pdf"
   ],
   "date": "2026-12-04"
 }
