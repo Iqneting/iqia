@@ -11,8 +11,10 @@ try{
     $db=iqia_db();$q=$db->prepare('SELECT role FROM iqia_users WHERE company_id=? AND id=?');$q->execute([$cid,$uid]);
     if($q->fetchColumn()!=='owner')eval_json(['error'=>'Acceso exclusivo del propietario.'],403);
     iqia_eval_schema($db);
+    $suite=($_GET['suite']??'')==='advanced'?IQIA_ADVANCED_SUITE:IQIA_EVAL_SUITE;
     if($_SERVER['REQUEST_METHOD']==='GET'){
-        $report=iqia_eval_report($db,$cid);
+        $report=iqia_eval_report($db,$cid,$suite);
+        if($suite===IQIA_ADVANCED_SUITE){$base=iqia_eval_report($db,$cid);$report['eligible']=$base['passed']===$base['total'];}
         if((int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()===1){
             try{$health=$db->query("SELECT last_started,last_finished,last_errors FROM iqia_worker_health WHERE id=1")->fetch();$report['worker']=$health?:null;}catch(Throwable $e){$report['worker']=null;}
         }
@@ -28,6 +30,6 @@ try{
     $config=iqia_ai_config($cid);
     if(empty($config['openai_api_key']))eval_json(['disabled'=>true]);
     ignore_user_abort(true);@set_time_limit(150);
-    eval_json(iqia_eval_step($db,$cid,$config));
+    eval_json(iqia_eval_step($db,$cid,$config,null,$suite));
 }catch(DomainException $e){eval_json(['error'=>$e->getMessage()],422);}
 catch(Throwable $e){error_log('IQIA eval endpoint: '.get_class($e).' / '.$e->getCode());eval_json(['error'=>'Evaluación temporalmente no disponible.'],503);}

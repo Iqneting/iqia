@@ -38,8 +38,14 @@ try{
                         $recovery=iqia_eval_recover($db,$cid,$config);
                         if(($recovery['status']??'')==='blocked')$errors++;
                     }else{
-                        $report=iqia_eval_step($db,$cid,$config);
-                        if(!empty($report['diagnostic_paused']))$errors++;
+                        if($report['passed']===$report['total']){
+                            $advanced=iqia_eval_report($db,$cid,IQIA_ADVANCED_SUITE);
+                            if(!$advanced['diagnostic_paused']&&$advanced['done']<$advanced['total'])$advanced=iqia_eval_step($db,$cid,$config,null,IQIA_ADVANCED_SUITE);
+                            if(!empty($advanced['diagnostic_paused']))$errors++;
+                        }else{
+                            $report=iqia_eval_step($db,$cid,$config);
+                            if(!empty($report['diagnostic_paused']))$errors++;
+                        }
                     }
                 }
             }catch(Throwable $e){$errors++;error_log('IQIA scheduler evaluation: '.get_class($e));}

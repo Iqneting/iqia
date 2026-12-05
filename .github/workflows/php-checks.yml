@@ -61,3 +61,10 @@ jobs:
           IQIA_TEST_USER: iqia_test
           IQIA_TEST_PASSWORD: iqia_test
         run: php tests/robustness.php
+
+      - name: Advanced evaluation integration checks
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+        run: php tests/advanced-evaluation.php

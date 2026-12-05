@@ -1,0 +1,3 @@
+# Straipy — evaluación avanzada v1
+
+50 escenarios sintéticos, 10 categorías, 6 decisiones de dos etapas. Máximo nominal 56 solicitudes de generación, sin búsqueda externa ni datos de clientes. Se ejecuta un caso por ciclo del cron existente en instalación de una empresa, después de 16/16 básicas. Los errores técnicos pausan la batería avanzada sin reintento automático. Resultados persistentes independientes, métricas por caso, reporte exclusivo del propietario. Las pruebas de CI usan respuestas simuladas; no equivalen a resultados reales. Los casos de aprendizaje evalúan continuidad de contexto simulado, no aprendizaje real de largo plazo ni ejecución externa. La autonomía, voz e integración real se deben probar separadamente.
