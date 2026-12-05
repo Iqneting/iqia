@@ -119,5 +119,18 @@ finally{
         if($lock!==null){try{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}catch(Throwable $e){}}
     }
 }
+// Finish the response first when the PHP runtime offers a real response-detach primitive.
+$finish=function_exists('fastcgi_finish_request')?'fastcgi_finish_request':(function_exists('litespeed_finish_request')?'litespeed_finish_request':null);
+if($method==='POST'&&$status===200&&!empty($out['saved'])&&$finish&&$db instanceof PDO){
+    $out['learning_pending']=false;
+    if($stream)iqia_emit(['type'=>'done']+$out);
+    else{http_response_code(200);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);}
+    ignore_user_abort(true);
+    $finish();
+    @set_time_limit(85);
+    try{iqia_learning_process($db,$cid,$uid,$key,$model,2);}
+    catch(Throwable $e){error_log('IQIA detached learning: '.get_class($e).' / '.$e->getCode());}
+    exit;
+}
 if($stream){iqia_emit(['type'=>isset($out['error'])?'error':'done']+$out);exit;}
 iqia_json($out,$status);
