@@ -1,0 +1,8 @@
+# IQIA — Autonomía por tareas
+La pantalla Tareas está separada del chat normal. Una tarea tiene tres etapas persistentes: plan, ejecución (búsqueda web si es pertinente) y revisión. Cada etapa es una llamada real al modelo configurado. Los resultados intermedios y finales se almacenan por empresa y usuario. Los enlaces de fuentes se conservan de las anotaciones de la API.
+- Al crear se utiliza una clave de idempotencia, y un bloqueo MariaDB por tarea protege la ejecución simultánea.
+- Cada etapa permite hasta tres intentos. Un fallo no elimina el último checkpoint. El usuario puede reintentar una tarea fallida o cancelar una en curso; la cancelación no garantiza interrumpir una solicitud externa ya iniciada ni su coste.
+- Si PHP admite terminar HTTP antes de acabar el proceso, se intenta ejecutar las tres etapas en la misma solicitud después de responder. Si no, la pantalla activa pasos y conserva el progreso cuando se cierra. No se garantiza ejecución sin navegador en todos los servidores.
+- El trabajador CLI `php /ruta/real/public_html/task-cron.php` puede programarse en el cron del alojamiento. No está confirmado un cron configurado en producción. El script rechaza HTTP.
+- No ejecuta acciones externas salvo investigación autorizada. No envía correos ni cambia sistemas. No modifica su código. El resultado se puede abrir en el editor de documentos.
+- La suite MariaDB de CI utiliza respuestas de proveedor simuladas y datos ficticios. Prueba persistencia, reintentos, cancelaciones, separación de usuarios y preservación de fuentes. Falta una prueba autenticada del modelo real y la continuidad de ejecución en Hostinger.
