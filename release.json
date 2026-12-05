@@ -1,14 +1,15 @@
 {
-  "version": "0.3.4",
-  "release": "iqia-cognition-evaluation",
+  "version": "0.3.5",
+  "release": "iqia-decision-engine",
   "features": [
     "context-continuity",
     "adaptive-conversation",
     "persistent-tasks",
     "adaptive-learning",
     "live-evaluation",
-    "evaluation-report",
-    "bounded-automatic-evaluation"
+    "multistrategy-decisions",
+    "critical-review",
+    "experience-recall"
   ],
   "date": "2026-12-04"
 }
