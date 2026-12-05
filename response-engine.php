@@ -34,6 +34,15 @@ function iqia_response_diagnostic(Throwable $e): string {
     if($m==='decision_comparison_not_completed')return 'No se completó la comparación de decisiones.';
     return 'Excepción interna; requiere revisión del registro del servidor.';
 }
+/** Do not issue another paid request immediately after a provider rejects the first.
+ * Some SSE failures report HTTP 200 with a fixed error code. */
+function iqia_response_terminal_error(Throwable $e): bool {
+    $m=$e->getMessage();
+    if(!preg_match('/^response_http_([1-5][0-9]{2})(?::([a-z_]+))?$/D',$m,$p))return false;
+    $http=(int)$p[1];
+    return ($http>=400&&$http<500&&!in_array($http,[408,409,425],true))||
+        in_array($p[2]??'',['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','billing_hard_limit_reached','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded'],true);
+}
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $stream=$emit!==null;$payload['stream']=$stream;
     $ch=curl_init('https://api.openai.com/v1/responses');

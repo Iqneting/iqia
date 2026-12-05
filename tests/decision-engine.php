@@ -34,6 +34,21 @@ $n=0;$r=iqia_decision_response('fixture',$p,null,function()use(&$n,$fixture){if(
 checkDecision($r['_iqia_decision_status']==='provisional'&&$r['_iqia_review_failed']&&strpos(iqia_result_text($r),'Recomendación provisional')!==false,'failed review returns clearly provisional alternatives');
 $n=0;$r=iqia_decision_response('fixture',$p,null,function()use(&$n){if(++$n===1)throw new RuntimeException('simulated');return decisionResult('Respuesta directa.');});
 checkDecision($n===2&&$r['_iqia_decision_status']==='single_pass','bounded fallback on provider failure');
+// Quota/auth errors must not cause a second paid request.
+foreach(['response_http_429:insufficient_quota','response_http_401:invalid_api_key','response_http_200:insufficient_quota'] as $error){
+    $n=0;$caught=false;
+    try{iqia_decision_response('fixture',$p,null,function()use(&$n,$error){$n++;throw new RuntimeException($error);});}
+    catch(RuntimeException $e){$caught=$e->getMessage()===$error;}
+    checkDecision($caught&&$n===1,'terminal provider error preserved without retry');
+}
+$n=0;$caught=false;
+try{iqia_decision_response('fixture',$p,null,function()use(&$n,$fixture){if(++$n===1)return decisionResult(json_encode($fixture));throw new RuntimeException('response_http_429:insufficient_quota');},true);}
+catch(RuntimeException $e){$caught=$e->getMessage()==='response_http_429:insufficient_quota';}
+checkDecision($caught&&$n===2,'strict evaluation preserves review API diagnosis');
+$n=0;$caught=false;
+try{iqia_decision_response('fixture',$p,null,function()use(&$n){$n++;return decisionResult('invalid JSON');},true);}
+catch(RuntimeException $e){$caught=$e->getMessage()==='decision_comparison_not_completed';}
+checkDecision($caught&&$n===1,'strict comparison cannot pass a malformed first stage or spend a second request');
 $facts=[['category'=>'experience','state'=>'active','fact'=>'Reducir precios disminuyó el margen','source_message_id'=>1],['category'=>'experience','state'=>'retracted','fact'=>'Reducir precios funcionó','source_message_id'=>2],['category'=>'preference','state'=>'active','fact'=>'Precios bajos','source_message_id'=>3]];
 $e=iqia_experience_context($facts,'¿Conviene reducir precios?');
 checkDecision(count($e)===1&&$e[0]['source_message_id']===1,'only active relevant reported experience');

@@ -17,6 +17,7 @@ $answers=['35','Faro, sin CRM.','18000','56','The delivery will be tomorrow.','S
 $i=0;
 $provider=function($key,$payload,$case)use(&$i,$answers){
     checkEval(!isset($payload['tools'])&&$payload['store']===false,'synthetic case avoids tools and API storage');
+    checkEval($payload['max_output_tokens']===(!empty($case['decision'])?7000:4096),'bounded budget includes reasoning and visible output');
     return ['status'=>'completed','usage'=>['input_tokens'=>100,'output_tokens'=>15],'output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$answers[$i++]]]]]];
 };
 for($n=0;$n<16;$n++)$report=iqia_eval_step($db,1,$config,$provider);

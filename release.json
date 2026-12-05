@@ -1,6 +1,6 @@
 {
-  "version": "0.3.8",
-  "release": "straipy-quota-recovery",
+  "version": "0.3.9",
+  "release": "straipy-intelligence-reliability",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -17,7 +17,10 @@
     "robustness-tests",
     "bounded-api-recovery",
     "safe-provider-diagnostics",
-    "owner-confirmed-quota-retry"
+    "owner-confirmed-quota-retry",
+    "terminal-provider-error-stop",
+    "strict-decision-evaluation",
+    "bounded-reasoning-evaluation-budget"
   ],
   "date": "2026-12-05"
 }

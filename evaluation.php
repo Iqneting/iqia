@@ -87,11 +87,11 @@ function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null)
         $q->execute([$cid,IQIA_EVAL_SUITE,$case['id']]);
         $msg=$case['message'].' No consultes internet.';$history=$case['history'];
         $route=iqia_route($msg,$config,$history);$input=iqia_recent_context($history)['input'];$input[]=['role'=>'user','content'=>$msg];
-        $payload=['model'=>$config['openai_model']??'gpt-6.2-astra','instructions'=>iqia_conversation_policy().iqia_route_instructions($route).iqia_turn_policy($msg,$history,$route).iqia_interaction_policy($msg,$route),'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'max_output_tokens'=>1800,'store'=>false];
+        $payload=['model'=>$config['openai_model']??'gpt-6.2-astra','instructions'=>iqia_conversation_policy().iqia_route_instructions($route).iqia_turn_policy($msg,$history,$route).iqia_interaction_policy($msg,$route),'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'max_output_tokens'=>!empty($case['decision'])?7000:4096,'store'=>false];
         $start=microtime(true);$answer=null;$usage=[];$status='error';
         try{
             if($provider)$r=$provider($key,$payload,$case);
-            elseif(!empty($case['decision'])){require_once __DIR__.'/decision-engine.php';$r=iqia_decision_response($key,$payload);if(($r['_iqia_decision_status']??'')!=='compared')throw new RuntimeException('decision_comparison_not_completed');}
+            elseif(!empty($case['decision'])){require_once __DIR__.'/decision-engine.php';$r=iqia_decision_response($key,$payload,null,null,true);if(($r['_iqia_decision_status']??'')!=='compared')throw new RuntimeException('decision_comparison_not_completed');}
             else $r=iqia_response_call($key,$payload,null,65);
             $answer=iqia_result_text($r);$usage=$r['usage']??[];
             if(($r['status']??'')==='completed'&&$answer!=='')$status=iqia_eval_grade($case,$answer)?'passed':'failed';
