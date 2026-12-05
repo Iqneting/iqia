@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__.'/../initiative.php';
+require_once __DIR__.'/../evaluation.php';
+require_once __DIR__.'/../decision-engine.php';
+require_once __DIR__.'/../task-engine.php';
+function ensure(bool $ok,string $name): void {if(!$ok)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
+$c=['openai_reasoning_effort'=>'high'];
+ensure(iqia_interaction_mode('Ya te dije que no funciona, corrígelo')==='repair','explicit frustration cue');
+ensure(iqia_interaction_mode('Me preocupa el flujo de efectivo')==='support','explicit concern cue');
+ensure(iqia_interaction_mode('Urgente: dame la conclusión')==='direct','urgency cue');
+ensure(iqia_interaction_mode('Redacta un mensaje: estoy frustrado')==='neutral','quoted draft not treated as mood');
+ensure(!iqia_initiative_mode('Responde únicamente A o B',iqia_route('Responde únicamente A o B',$c)),'strict output suppresses initiative');
+ensure(!iqia_initiative_mode('Hola',iqia_route('Hola',$c)),'greeting no unsolicited initiative');
+ensure(iqia_initiative_mode('¿Qué me recomiendas para mejorar rentabilidad?',iqia_route('¿Qué me recomiendas para mejorar rentabilidad?',$c)),'strategic initiative permitted');
+ensure(strpos(iqia_interaction_policy('Ya te dije que no funciona', ['mode'=>'reasoning']),'No culpes')!==false,'repair policy');
+$facts=[['category'=>'experience','state'=>'active','fact'=>'La reducción de precios empeoró el margen','source_message_id'=>10],['category'=>'experience','state'=>'active','fact'=>'La empresa contrató un contador','source_message_id'=>20],['category'=>'experience','state'=>'retracted','fact'=>'La reducción de precios mejoró el margen','source_message_id'=>30],['category'=>'goal','state'=>'active','fact'=>'Aumentar margen','source_message_id'=>40]];
+$e=iqia_rank_experiences($facts,'reduccion de precios y margen de la empresa');
+ensure(count($e)===1&&$e[0]['source_message_id']===10,'accent-normalized experience retrieval excludes irrelevant and retracted records');
+ensure(iqia_rank_experiences($facts,'empresa negocio resultado')===[],'generic words cannot trigger experience retrieval');
+for($i=1;$i<=200;$i++){
+    $text=str_repeat('🧠 áéíóú 漢字 ',100+$i);
+    $limit=120+$i*11;$clip=iqia_clip($text,$limit);
+    if(strlen($clip)>$limit||preg_match('//u',$clip)!==1)throw new RuntimeException('UTF-8 budget failure '.$i);
+}
+ensure(true,'200 multilingual context budget stress scenarios');
+$cases=array_column(iqia_eval_cases(),null,'id');
+ensure(iqia_eval_grade($cases['restricciones_complejas'],'B')&&!iqia_eval_grade($cases['restricciones_complejas'],'A'),'multi-constraint grading');
+ensure(iqia_eval_grade($cases['frustracion'],'El anticipo correcto es $9,000.')&&!iqia_eval_grade($cases['frustracion'],'El anticipo es 8,000.'),'repair grading');
+ensure(iqia_eval_grade($cases['iniciativa_riesgo'],'Faltan $50,000 de liquidez.')&&!iqia_eval_grade($cases['iniciativa_riesgo'],'Hay que abrir otro negocio.'),'risk grading');
+for($i=0;$i<100;$i++){
+    $bad=json_encode(['objective'=>'x','criteria'=>'x','uncertainty'=>'x','provisional_choice'=>'Z','rationale'=>'x','options'=>array_fill(0,2+($i%3),['id'=>'A','action'=>'x','benefit'=>'x','risk'=>'x','conditions'=>'x'])]);
+    if(iqia_decision_parse($bad)!==null)throw new RuntimeException('Malformed decision accepted');
+}
+ensure(true,'100 malformed decision cases rejected');
+$dsn=getenv('IQIA_TEST_DSN');
+if(!$dsn||!preg_match('/(?:^|;)dbname=iqia_test(?:;|$)/',$dsn))throw new RuntimeException('Only isolated iqia_test allowed');
+$connect=fn()=>new PDO($dsn,getenv('IQIA_TEST_USER')?:'iqia_test',getenv('IQIA_TEST_PASSWORD')?:'iqia_test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+$db=$connect();$db2=$connect();
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')throw new RuntimeException('Wrong database');
+$id=iqia_task_create($db,1,11,'Prueba concurrente','00000000000000000000000000000100');
+$lock='iqia_task_'.substr(hash('sha256','1:11:'.$id),0,40);
+$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);ensure((int)$q->fetchColumn()===1,'first worker owns lock');
+$called=0;$provider=function()use(&$called){$called++;return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Resultado comprobable']]]]];};
+$r=iqia_task_step($db2,1,11,$id,'fixture','fixture',$provider);
+ensure(!empty($r['busy'])&&$called===0,'second connection cannot duplicate provider call');
+$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
+$db->prepare("UPDATE iqia_tasks SET status='running',attempts=1 WHERE id=?")->execute([$id]);
+$r=iqia_task_step($db2,1,11,$id,'fixture','fixture',$provider);
+ensure($r['stage']==='execute'&&$called===1,'interrupted task resumes persisted stage after lock release');
+for($i=0;$i<2;$i++)$r=iqia_task_step($db2,1,11,$id,'fixture','fixture',$provider);
+ensure($r['status']==='completed'&&$called===3,'checkpointed task completed through new connection');
+echo "All robustness checks passed.\n";
