@@ -32,6 +32,8 @@ jobs:
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
       - name: Intelligence unit checks
         run: php tests/intelligence.php
+      - name: Decision engine checks
+        run: php tests/decision-engine.php
       - name: MariaDB driver
         run: |
           php -r "exit(extension_loaded('pdo_mysql') ? 0 : 1);" || (sudo apt-get update && sudo apt-get install -y php-mysql)
