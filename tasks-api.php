@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/auth.php';
+require_once __DIR__.'/ai-config.php';
+require_once __DIR__.'/task-engine.php';
+iqia_session();header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
+function task_json(array $data,int $code=200): void {http_response_code($code);echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);exit;}
+if(!isset($_SESSION['user_id'],$_SESSION['company_id'],$_SESSION['csrf']))task_json(['error'=>'Inicia sesión.'],401);
+$cid=(int)$_SESSION['company_id'];$uid=(int)$_SESSION['user_id'];$csrf=$_SESSION['csrf'];session_write_close();
+try{
+    $db=iqia_db();$q=$db->prepare('SELECT id FROM iqia_users WHERE company_id=? AND id=?');$q->execute([$cid,$uid]);if(!$q->fetchColumn())task_json(['error'=>'Acceso no autorizado.'],403);
+    iqia_tasks_schema($db);
+    if($_SERVER['REQUEST_METHOD']==='GET'){
+        $id=(int)($_GET['id']??0);
+        if($id>0){$t=iqia_task_get($db,$cid,$uid,$id);if(!$t)task_json(['error'=>'Tarea no disponible.'],404);task_json(['task'=>$t]);}
+        task_json(['tasks'=>iqia_task_list($db,$cid,$uid)]);
+    }
+    if($_SERVER['REQUEST_METHOD']!=='POST')task_json(['error'=>'Método no permitido.'],405);
+    if(!hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))task_json(['error'=>'Sesión vencida.'],403);
+    $v=json_decode((string)file_get_contents('php://input',false,null,0,65536),true);
+    if(!is_array($v))task_json(['error'=>'Solicitud inválida.'],400);
+    $action=$v['action']??'';$id=(int)($v['id']??0);
+    if($action==='cancel')task_json(['ok'=>iqia_task_cancel($db,$cid,$uid,$id)]);
+    if($action==='retry')task_json(['ok'=>iqia_task_retry($db,$cid,$uid,$id)]);
+    $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';$model=$config['openai_model']??'gpt-6.2-astra';
+    if(!is_string($key)||$key==='')task_json(['error'=>'Configura primero la inteligencia.'],422);
+    if($action==='create'){
+        $id=iqia_task_create($db,$cid,$uid,is_string($v['objective']??null)?$v['objective']:'',is_string($v['request_key']??null)?$v['request_key']:'');
+        // If hosting supports an early HTTP finish, work continues after the response.
+        $finish=function_exists('fastcgi_finish_request')?'fastcgi_finish_request':(function_exists('litespeed_finish_request')?'litespeed_finish_request':null);
+        if(!$finish)task_json(['id'=>$id,'detached'=>false]);
+        ignore_user_abort(true);@set_time_limit(330);
+        echo json_encode(['id'=>$id,'detached'=>true]);$finish();
+        for($i=0;$i<3;$i++){try{$t=iqia_task_step($db,$cid,$uid,$id,$key,$model);if(($t['status']??'')!=='queued'||!empty($t['error_message']))break;}catch(Throwable $e){break;}}
+        exit;
+    }
+    if($action==='step'){
+        ignore_user_abort(true);@set_time_limit(120);
+        task_json(['task'=>iqia_task_step($db,$cid,$uid,$id,$key,$model)]);
+    }
+    task_json(['error'=>'Acción inválida.'],400);
+}catch(DomainException $e){task_json(['error'=>$e->getMessage()],422);}
+catch(Throwable $e){error_log('IQIA tasks: '.get_class($e).' / '.$e->getCode());task_json(['error'=>'No fue posible completar la operación.'],503);}
