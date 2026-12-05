@@ -1,0 +1,47 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__.'/../task-engine.php';
+$dsn=getenv('IQIA_TEST_DSN');
+if(!$dsn||!preg_match('/(?:^|;)dbname=iqia_test(?:;|$)/',$dsn))throw new RuntimeException('Only iqia_test is allowed');
+$db=new PDO($dsn,getenv('IQIA_TEST_USER')?:'iqia_test',getenv('IQIA_TEST_PASSWORD')?:'iqia_test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')throw new RuntimeException('Wrong database');
+// Run after learning-integration.php, which creates isolated tenants and users.
+$db->exec('DROP TABLE IF EXISTS iqia_tasks');iqia_tasks_schema($db);
+function checkTask(bool $ok,string $name): void {if(!$ok)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
+$id=iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001');
+checkTask($id>0,'task persisted');
+checkTask(iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001')===$id,'idempotent creation');
+checkTask(iqia_task_get($db,2,21,$id)===null&&iqia_task_get($db,1,12,$id)===null,'task tenant and user isolation');
+checkTask(!iqia_task_cancel($db,2,21,$id)&&!iqia_task_retry($db,1,12,$id),'unauthorized task writes rejected');
+$provider=static function($key,$payload,$stage){
+    $in=json_decode($payload['input'],true);
+    if($stage==='execute')checkTask($in['plan']==='Plan de prueba','execute receives saved plan');
+    if($stage==='review')checkTask($in['draft']==='Borrador de prueba','review receives saved draft');
+    $body=['plan'=>'Plan de prueba','execute'=>'Borrador de prueba','review'=>'Resultado final'][$stage];
+    $part=['type'=>'output_text','text'=>$body];
+    if($stage==='execute')$part['annotations']=[['type'=>'url_citation','url'=>'https://example.com/research','title'=>'Fuente de prueba']];
+    return ['status'=>'completed','output'=>[['type'=>'message','content'=>[$part]]]];
+};
+$t=iqia_task_step($db,1,11,$id,'unused','fixture',$provider);
+checkTask($t['stage']==='execute'&&$t['status']==='queued'&&$t['plan']==='Plan de prueba','planning checkpoint');
+$t=iqia_task_step($db,1,11,$id,'unused','fixture',$provider);
+checkTask($t['stage']==='review'&&$t['status']==='queued','execution checkpoint');
+$t=iqia_task_step($db,1,11,$id,'unused','fixture',$provider);
+checkTask($t['stage']==='done'&&$t['status']==='completed'&&strpos($t['result'],'Resultado final')===0,'verified output persisted');
+checkTask(strpos($t['result'],'https://example.com/research')!==false,'source annotations retained');
+checkTask(iqia_task_step($db,1,11,$id,'unused','fixture',fn()=>throw new RuntimeException('unexpected'))['status']==='completed','completed task not executed again');
+$id2=iqia_task_create($db,1,11,'Prueba de recuperación','00000000000000000000000000000002');
+iqia_task_step($db,1,11,$id2,'unused','fixture',$provider);
+for($i=0;$i<3;$i++)iqia_task_step($db,1,11,$id2,'unused','fixture',fn()=>throw new RuntimeException('simulated failure'));
+$t=iqia_task_get($db,1,11,$id2);
+checkTask($t['status']==='failed'&&$t['stage']==='execute'&&$t['attempts']==3,'bounded retries keep checkpoint');
+checkTask(iqia_task_retry($db,1,11,$id2),'manual retry');
+$t=iqia_task_step($db,1,11,$id2,'unused','fixture',$provider);
+checkTask($t['stage']==='review'&&$t['attempts']==0,'retry resumes stage not whole task');
+checkTask(iqia_task_cancel($db,1,11,$id2),'cancel task');
+checkTask(iqia_task_step($db,1,11,$id2,'unused','fixture',$provider)['status']==='cancelled','cancelled task not executed');
+$id3=iqia_task_create($db,1,11,'Prueba de cancelación en curso','00000000000000000000000000000003');
+$t=iqia_task_step($db,1,11,$id3,'unused','fixture',function()use($db,$id3,$provider){iqia_task_cancel($db,1,11,$id3);return $provider('unused','', 'plan');});
+checkTask($t['status']==='cancelled'&&$t['plan']===null,'late result cannot overwrite cancellation');
+echo "All MariaDB task integration checks passed.\n";
