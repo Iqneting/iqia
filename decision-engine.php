@@ -49,7 +49,7 @@ function iqia_decision_response(string $key,array $payload,?callable $emit=null,
         $final=$call($key,$review,$emit,65);
         if(($final['status']??'')!=='completed'||iqia_result_text($final)==='')throw new RuntimeException('decision_final_incomplete');
         $final['_iqia_decision_status']=$parsed?'compared':'single_pass';
-        if($first)$final['_iqia_initial_output']=$first['output']??[];
+        if($first){$final['_iqia_initial_output']=$first['output']??[];foreach(['input_tokens','output_tokens'] as $field)if(isset($first['usage'][$field])&&isset($final['usage'][$field]))$final['usage'][$field]=(int)$first['usage'][$field]+(int)$final['usage'][$field];}
         return $final;
     }catch(Throwable $e){
         if(!$parsed)throw $e;
