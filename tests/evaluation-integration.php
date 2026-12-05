@@ -46,7 +46,7 @@ iqia_eval_recovery_schema($db);
 $db->exec("DELETE FROM iqia_eval_recovery WHERE company_id=2");
 $db->exec("UPDATE iqia_eval_results SET answer='Diagnóstico API: fallo anterior' WHERE company_id=2 AND status='error'");
 $called=0;
-$probe=function($key,$payload)use(&$called){$called++;checkEval($payload['store']===false&&!isset($payload['tools'])&&$payload['reasoning']['effort']==='low','recovery uses minimal private synthetic request');return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'100']]]]]];};
+$probe=function($key,$payload)use(&$called){$called++;checkEval($payload['store']===false&&!isset($payload['tools'])&&$payload['reasoning']['effort']==='low','recovery uses minimal private synthetic request');return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'100']]]]];};
 $rec=iqia_eval_recover($db,2,$config,$probe);
 checkEval($rec['status']==='recovered'&&$called===1,'successful probe permits recovery');
 $rep=iqia_eval_report($db,2);
