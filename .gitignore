@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+/config.local.php
+/config/local.php
+/storage/
+/vendor/
+*.log
