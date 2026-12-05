@@ -77,7 +77,10 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
         $input=['objective'=>$task['objective'],'context'=>json_decode($task['context_json'],true),'plan'=>$task['plan'],'draft'=>$stage==='review'?$task['draft']:null,'sources'=>json_decode($task['sources_json']??'{}',true)];
         $instructions=$stage==='plan'?'Construye un plan breve con entregables, pasos, restricciones, criterios de aceptación y supuestos. Si hay varias estrategias viables, compara sus consecuencias y elige la más apropiada; no inventes cifras ni supuestos como hechos. No ejecutes todavía.':($stage==='execute'?'Ejecuta el plan y entrega un resultado completo. Si requiere hechos actuales, investiga con fuentes verificables. No inventes datos.':'Revisa el borrador frente al objetivo y los criterios del plan. Corrige errores, cálculos, omisiones y afirmaciones no sustentadas. Cuestiona la estrategia inicial si existe una alternativa mejor respaldada, preserva el alcance acordado y distingue resultados reportados de causas verificadas. Entrega el resultado final completo y declara limitaciones. No inventes fuentes.');
         $payload=['model'=>$model,'instructions'=>$base.' '.$instructions,'input'=>json_encode($input,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE),'reasoning'=>['effort'=>$stage==='plan'?'medium':'high'],'max_output_tokens'=>$stage==='plan'?2500:12000,'store'=>false];
-        if($stage==='execute')$payload['tools']=[['type'=>'web_search','search_context_size'=>'high']];
+        require_once __DIR__.'/orchestrator.php';
+        $route=iqia_route($task['objective'],['openai_reasoning_effort'=>'high']);
+        if($route['no_web'])$payload['instructions'].=' No consultes internet, respeta esta restricción en todas las etapas.';
+        if($stage==='execute'&&!$route['no_web'])$payload['tools']=[['type'=>'web_search','search_context_size'=>'high']];
         try{
             $r=$provider?$provider($key,$payload,$stage):iqia_response_call($key,$payload,null,100);
             $text=iqia_result_text($r);
