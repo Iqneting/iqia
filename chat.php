@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/auth.php';
+require_once __DIR__.'/ai-config.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
 function iqia_json(array $data,int $code=200): void {
@@ -27,9 +28,9 @@ try {
         $body=json_decode((string)file_get_contents('php://input',false,null,0,65536),true);
         $msg=is_string($body['message']??null)?trim($body['message']):'';
         if($msg===''||strlen($msg)>16000)throw new DomainException('Escribe un mensaje de hasta 16,000 bytes.');
-        $config=require dirname(__DIR__).'/iqia-config.php';
+        $config=iqia_ai_config($cid);
         $key=$config['openai_api_key']??'';
-        if(!is_string($key)||trim($key)==='')throw new DomainException('Falta configurar la clave de OpenAI en el servidor.');
+        if(!is_string($key)||trim($key)==='')throw new DomainException('Activa la inteligencia desde Configuración (settings.php).');
         if(!function_exists('curl_init'))throw new DomainException('El servidor requiere PHP cURL.');
         $candidate='iqia_chat_'.substr(hash('sha256',$cid.':'.$uid),0,40);
         $q=$db->prepare('SELECT GET_LOCK(?,1)');$q->execute([$candidate]);
