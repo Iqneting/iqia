@@ -6,6 +6,7 @@ require_once __DIR__.'/memory.php';
 require_once __DIR__.'/semantic-memory.php';
 require_once __DIR__.'/orchestrator.php';
 require_once __DIR__.'/learning.php';
+require_once __DIR__.'/response-engine.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
 function iqia_json(array $data,int $code=200): void {
@@ -19,7 +20,7 @@ session_write_close();
 $method=$_SERVER['REQUEST_METHOD'];
 if(!in_array($method,['GET','POST'],true)) iqia_json(['error'=>'Método no permitido.'],405);
 if($method==='POST'&&!hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) iqia_json(['error'=>'Sesión vencida. Recarga la página.'],403);
-$db=null;$lock=null;$out=[];$status=200;
+$db=null;$lock=null;$out=[];$status=200;$stream=false;
 try {
     $db=iqia_db();
     $q=$db->prepare('SELECT id FROM iqia_users WHERE id=? AND company_id=?');$q->execute([$uid,$cid]);
@@ -40,6 +41,8 @@ try {
         $q=$db->prepare('SELECT GET_LOCK(?,1)');$q->execute([$candidate]);
         if((int)$q->fetchColumn()!==1)throw new DomainException('Hay otra solicitud en curso. Intenta nuevamente.');
         $lock=$candidate;
+        $stream=($body['stream']??false)===true;
+        if($stream){iqia_stream_start();iqia_emit(['type'=>'stage','text'=>'Recuperando el contexto']);}
         @set_time_limit(165);
         $route=iqia_route($msg,$config);
         $model=$config['openai_model']??'gpt-6.2-astra';
@@ -82,12 +85,8 @@ try {
         $input[]=['role'=>'user','content'=>$msg];
         $payload=['model'=>$model,'instructions'=>$instruction,'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'store'=>false,'max_output_tokens'=>$route['max_output_tokens']];
         if($route['tools'])$payload['tools']=$route['tools'];
-        $ch=curl_init('https://api.openai.com/v1/responses');
-        curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>110,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
-        @set_time_limit(165);
-        $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
-        if($raw===false||$http<200||$http>=300){error_log('IQIA OpenAI HTTP '.$http);throw new DomainException('No se obtuvo respuesta de OpenAI. Revisa la clave, saldo y acceso al modelo (HTTP '.$http.').');}
-        $result=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$parts=[];$sources=[];
+        if($stream)iqia_emit(['type'=>'stage','text'=>'Analizando tu solicitud']);
+        $result=iqia_verified_response($key,$payload,$route,$stream?'iqia_emit':null);$parts=[];$sources=[];
         foreach($result['output']??[] as $item){
             if(($item['type']??'')!=='message')continue;
             foreach($item['content']??[] as $part){
@@ -101,6 +100,8 @@ try {
         $answer=trim(implode("\n\n",$parts));
         if($answer==='')throw new DomainException('El modelo no devolvió una respuesta de texto. Intenta una pregunta más corta.');
         if(($result['status']??'')==='incomplete')$answer.="\n\n[Respuesta parcial: límite de procesamiento alcanzado.]";
+        foreach($result['_iqia_initial_output']??[] as $item)foreach($item['content']??[] as $part)foreach($part['annotations']??[] as $a){if(($a['type']??'')==='url_citation'&&is_string($a['url']??null)&&preg_match('~^https?://~i',$a['url']))$sources[$a['url']]=(string)($a['title']??$a['url']);}
+        if(!empty($result['_iqia_review_failed']))$answer.="\n\n[La revisión adicional no pudo completarse.]";
         if($sources){$answer.="\n\nFuentes:";foreach($sources as $url=>$title)$answer.="\n- ".$title.": ".$url;}
         $db->beginTransaction();
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
@@ -118,4 +119,5 @@ finally{
         if($lock!==null){try{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}catch(Throwable $e){}}
     }
 }
+if($stream){iqia_emit(['type'=>isset($out['error'])?'error':'done']+$out);exit;}
 iqia_json($out,$status);
