@@ -115,7 +115,9 @@ function iqia_eval_recovery_schema(PDO $db): void {
       PRIMARY KEY(company_id,suite,revision),FOREIGN KEY(company_id) REFERENCES iqia_companies(id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
-const IQIA_RECOVERY_REVISION='0.3.7';
+// Owner confirmed replenishing the API balance on 2026-12-05.
+// Allow precisely one new probe; historical recovery rows remain intact.
+const IQIA_RECOVERY_REVISION='0.3.8';
 function iqia_eval_recovery_status(PDO $db,int $cid): ?array {
     $q=$db->prepare('SELECT status,diagnostic,updated_at FROM iqia_eval_recovery WHERE company_id=? AND suite=? AND revision=?');
     $q->execute([$cid,IQIA_EVAL_SUITE,IQIA_RECOVERY_REVISION]);return $q->fetch()?:null;

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.7",
-  "release": "iqia-api-diagnostic-recovery",
+  "version": "0.3.8",
+  "release": "straipy-quota-recovery",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -16,7 +16,8 @@
     "16-live-evaluation-cases",
     "robustness-tests",
     "bounded-api-recovery",
-    "safe-provider-diagnostics"
+    "safe-provider-diagnostics",
+    "owner-confirmed-quota-retry"
   ],
   "date": "2026-12-05"
 }
