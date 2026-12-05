@@ -11,16 +11,19 @@ function iqia_route(string $message,array $config,array $history=[]): array {
     $research=!$noWeb&&(bool)preg_match('/\b(?:investiga|investigación|busca en internet|fuentes|verifica en internet|noticias|actualizado|actuales|estudio de mercado|competidores|precio actual|a día de hoy)\b/iu',$m);
     $edit=!$research&&(bool)preg_match('/^(?:traduce|reescribe|redacta|corrige (?:la ortograf[ií]a|el texto)|resume (?:este texto|lo anterior)|hazlo m[aá]s (?:corto|formal|breve)|ponlo en formato)\b/iu',$m);
     $review=!$greeting&&!$edit&&(bool)preg_match('/\b(?:profundamente|exhaustiv[oa]|auditoría|audita|planifica|plan integral|estrategia integral|revisa críticamente|autocrítica|verifica los cálculos|analiza en profundidad)\b/iu',$m);
-    $mode=$greeting?'quick':($research?'research':($edit?'edit':'reasoning'));
+    $decision=!$greeting&&!$edit&&(bool)preg_match('/\b(?:qu[eé] (?:me conviene|decisi[oó]n|me recomiendas|har[ií]as)|cu[aá]l (?:conviene|elegir[ií]as|es mejor|es la mejor opci[oó]n)|debo (?:invertir|contratar|despedir|vender|comprar|cerrar|cambiar)|(?:vendo|compro|contrato|invierto|despido) (?:mi|a|el|la|en)|toma una decisi[oó]n|decide entre|elige entre|compara (?:las )?alternativas|eval[uú]a (?:las )?opciones|estrategia (?:integral|rentable|comercial)|recomienda una estrategia)\b/iu',$m);
+    if($decision)$review=true;
+    $mode=$greeting?'quick':($decision?'decision':($research?'research':($edit?'edit':'reasoning')));
     // Do not infer low effort from short questions. Only explicit trivial or editing requests use lighter budgets.
     $effort=$greeting?'low':$max;
     if($edit&&in_array($max,['high','xhigh'],true)&&strlen($m)<500)$effort='medium';
     $tools=($greeting||$noWeb||$edit)?[]:[['type'=>'web_search','search_context_size'=>$research?'high':'medium']];
-    return ['mode'=>$mode,'effort'=>$effort,'tools'=>$tools,'max_output_tokens'=>$greeting?1200:12000,'review'=>$review,'no_web'=>$noWeb];
+    return ['mode'=>$mode,'effort'=>$effort,'tools'=>$tools,'max_output_tokens'=>$greeting?1200:12000,'review'=>$review,'no_web'=>$noWeb,'decision'=>$decision];
 }
 function iqia_route_instructions(array $route): string {
     $base=' Adapta la extensión y profundidad a la tarea. Distingue evidencia, inferencias y supuestos. No adules al usuario; señala riesgos y desacuerdos pertinentes. Cuando la tarea sea compleja, comprueba cálculos, requisitos y coherencia del resultado antes de entregarlo. No reveles razonamiento privado ni afirmes haber revisado algo que no verificaste.';
     if($route['mode']==='research')$base.=' Investiga con varias consultas relevantes y fuentes independientes cuando sea posible; prioriza documentos primarios, fechas y contexto. Compara discrepancias, cita enlaces y declara limitaciones. No envíes secretos ni datos privados innecesarios a búsquedas externas.';
     if(!empty($route['review']))$base.=' Identifica objetivos, requisitos, dependencias y criterios de aceptación; organiza la tarea en etapas y verifica el resultado. No afirmes que ejecutaste acciones que no están disponibles.';
+    if(!empty($route['decision']))$base.=' Considera criterios, restricciones, alternativas y consecuencias. Prioriza la calidad de la decisión frente a complacer al usuario. Cuando detectes una oportunidad o riesgo relevante, señálalo sin desviar el objetivo.';
     return $base;
 }
