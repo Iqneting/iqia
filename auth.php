@@ -25,16 +25,21 @@ function iqia_login(array $user): void {
     session_regenerate_id(true);
     $_SESSION=['user_id'=>(int)$user['id'],'company_id'=>(int)$user['company_id'],'role'=>$user['role'],'last_seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];
 }
-function iqia_require_user(): void {
+/** Only explicitly allowed local pages may be restored after login. */
+function iqia_login_destination($next): string {
+    return $next==='evaluation'?'evaluation-report.php':'./';
+}
+function iqia_require_user(string $next=''): void {
+    $login=$next==='evaluation'?'login.php?next=evaluation':'login.php';
     iqia_session();
     if(!isset($_SESSION['user_id'],$_SESSION['company_id'])){
-        header('Location: login.php',true,303); exit;
+        header('Location: '.$login,true,303); exit;
     }
     try {
         $q=iqia_db()->prepare('SELECT role FROM iqia_users WHERE id=? AND company_id=?');
         $q->execute([$_SESSION['user_id'],$_SESSION['company_id']]);
         $role=$q->fetchColumn();
-        if($role===false){$_SESSION=[];session_regenerate_id(true);header('Location: login.php',true,303);exit;}
+        if($role===false){$_SESSION=[];session_regenerate_id(true);header('Location: '.$login,true,303);exit;}
         $_SESSION['role']=$role;
     } catch(Throwable $e) {http_response_code(503);exit('Servicio temporalmente no disponible.');}
 }

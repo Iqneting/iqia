@@ -28,7 +28,7 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 </style>
 </head>
 <body>
-<header><div class="brand">IQ<span>IA</span></div><a href="tasks.php" style="font-size:13px;color:#166534;text-decoration:none">Tareas</a><?php if($_SESSION['role']==='owner'): ?><a href="settings.php" style="font-size:13px;color:#166534;text-decoration:none">Configurar IA</a><?php endif; ?><form method="post" action="login.php"><input type="hidden" name="csrf" value="<?=iqia_e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="logout"><button class="icon" type="submit" aria-label="Cerrar sesión" title="Cerrar sesión">↗</button></form></header>
+<header><div class="brand">IQ<span>IA</span></div><a href="tasks.php" style="font-size:13px;color:#166534;text-decoration:none">Tareas</a><?php if($_SESSION['role']==='owner'): ?><a href="settings.php" style="font-size:13px;color:#166534;text-decoration:none">Configurar IA</a><a href="evaluation-report.php" style="font-size:13px;color:#166534;text-decoration:none">Evaluación</a><?php endif; ?><form method="post" action="login.php"><input type="hidden" name="csrf" value="<?=iqia_e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="logout"><button class="icon" type="submit" aria-label="Cerrar sesión" title="Cerrar sesión">↗</button></form></header>
 <main><section class="center" aria-labelledby="welcome">
 <div class="mark" aria-hidden="true">iq.</div>
 <h1 id="welcome">¿En qué te puedo ayudar?</h1>

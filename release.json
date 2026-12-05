@@ -1,6 +1,6 @@
 {
-  "version": "0.3.9",
-  "release": "straipy-intelligence-reliability",
+  "version": "0.3.10",
+  "release": "straipy-evaluation-access",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -20,7 +20,8 @@
     "owner-confirmed-quota-retry",
     "terminal-provider-error-stop",
     "strict-decision-evaluation",
-    "bounded-reasoning-evaluation-budget"
+    "bounded-reasoning-evaluation-budget",
+    "authenticated-evaluation-navigation"
   ],
   "date": "2026-12-05"
 }

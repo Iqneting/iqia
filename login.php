@@ -5,6 +5,7 @@ iqia_session();
 header('Content-Type: text/html; charset=UTF-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $error='';$initial=false;$available=false;$configured=false;
+$destination=iqia_login_destination($_GET['next']??null);
 try {
     $db=iqia_db();
     $initial=(int)$db->query('SELECT COUNT(*) FROM iqia_users')->fetchColumn()===0;
@@ -57,9 +58,9 @@ try {
             if(!$valid||count($rows)!==1)throw new DomainException('Correo o contraseña incorrectos.');
             iqia_login($rows[0]);
         }
-        header('Location: ./',true,303);exit;
+        header('Location: '.$destination,true,303);exit;
     }
-    if(isset($_SESSION['user_id'])){header('Location: ./',true,303);exit;}
+    if(isset($_SESSION['user_id'])){header('Location: '.$destination,true,303);exit;}
 }catch(DomainException $e){$error=$e->getMessage();}
 catch(Throwable $e){http_response_code(503);$error='No se pudo completar la operación. Revisa la instalación.';error_log('IQIA auth: '.get_class($e).' / '.$e->getCode());}
 ?>

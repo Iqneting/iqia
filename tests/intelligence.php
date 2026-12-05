@@ -34,4 +34,8 @@ check(iqia_followup('¿Por qué?'),'detects contextual why');
 check(strpos(iqia_recall_query('Continúa',$h),'ingresos recurrentes')!==false,'followup uses prior topic for recall');
 check(iqia_recall_query('¿Qué es una estrella?',$h)==='¿Qué es una estrella?','independent question does not inherit unrelated topic');
 check(strpos(iqia_turn_policy('Continúa',$h,['mode'=>'reasoning']),'Retoma su objetivo')!==false,'continuity instruction');
+require_once __DIR__.'/../auth.php';
+check(iqia_login_destination('evaluation')==='evaluation-report.php','restore evaluation after authentication');
+foreach([null,'https://example.com','//example.com','../settings.php',['evaluation']] as $invalid)
+    check(iqia_login_destination($invalid)==='./','untrusted return destinations rejected');
 echo "All unit checks passed.\n";
