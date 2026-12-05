@@ -60,7 +60,8 @@ function iqia_eval_report(PDO $db,int $cid): array {
         if($r['status']==='passed')$passed++;
         $cases[]=$r;
     }
-    return ['suite'=>IQIA_EVAL_SUITE,'total'=>count($cases),'done'=>$done,'passed'=>$passed,'cases'=>$cases];
+    $paused=false;foreach($cases as $r)if(($r['status']??'')==='error'&&str_starts_with((string)($r['answer']??''),'Diagnóstico API: ')){$paused=true;break;}
+    return ['suite'=>IQIA_EVAL_SUITE,'total'=>count($cases),'done'=>$done,'passed'=>$passed,'cases'=>$cases,'diagnostic_paused'=>$paused];
 }
 /** One bounded live call per step, with persistent results and no customer messages. */
 function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null): array {
@@ -69,14 +70,19 @@ function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null)
     $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
     if((int)$q->fetchColumn()!==1)return ['busy'=>true];
     try{
-        $report=iqia_eval_report($db,$cid);$states=array_column($report['cases'],'status','case_id');
+        $report=iqia_eval_report($db,$cid);if($report['diagnostic_paused'])return $report;
+        $states=array_column($report['cases'],'status','case_id');
         // A prior interrupted request is counted as error rather than spending indefinitely.
         $q=$db->prepare("UPDATE iqia_eval_results SET status='error' WHERE company_id=? AND suite=? AND status='running'");
         $q->execute([$cid,IQIA_EVAL_SUITE]);
         $case=null;foreach(iqia_eval_cases() as $c)if(($states[$c['id']]??'pending')==='pending'){$case=$c;break;}
+        // A legacy technical failure without diagnostic can be sampled once if no pending case remains.
+        $retry=false;
+        if(!$case){foreach(iqia_eval_cases() as $c){foreach($report['cases'] as $old)if($old['case_id']===$c['id']&&$old['status']==='error'&&empty($old['answer'])){$case=$c;$retry=true;break 2;}}}
         if(!$case)return iqia_eval_report($db,$cid);
         $key=$config['openai_api_key']??'';if(!is_string($key)||$key==='')throw new DomainException('Configura primero la IA.');
-        $q=$db->prepare("INSERT INTO iqia_eval_results(company_id,suite,case_id,status) VALUES (?,?,?,'running')");
+        if($retry)$q=$db->prepare("UPDATE iqia_eval_results SET status='running' WHERE company_id=? AND suite=? AND case_id=?");
+        else $q=$db->prepare("INSERT INTO iqia_eval_results(company_id,suite,case_id,status) VALUES (?,?,?,'running')");
         $q->execute([$cid,IQIA_EVAL_SUITE,$case['id']]);
         $msg=$case['message'].' No consultes internet.';$history=$case['history'];
         $route=iqia_route($msg,$config,$history);$input=iqia_recent_context($history)['input'];$input[]=['role'=>'user','content'=>$msg];
@@ -88,7 +94,8 @@ function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null)
             else $r=iqia_response_call($key,$payload,null,65);
             $answer=iqia_result_text($r);$usage=$r['usage']??[];
             if(($r['status']??'')==='completed'&&$answer!=='')$status=iqia_eval_grade($case,$answer)?'passed':'failed';
-        }catch(Throwable $e){error_log('IQIA eval: '.get_class($e).' / '.$e->getCode());}
+            if($status==='error')$answer='Diagnóstico API: respuesta incompleta o sin texto.';
+        }catch(Throwable $e){$answer='Diagnóstico API: '.iqia_response_diagnostic($e);error_log('IQIA eval: '.get_class($e).' / '.$e->getCode());}
         $q=$db->prepare('UPDATE iqia_eval_results SET status=?,answer=?,elapsed_ms=?,input_tokens=?,output_tokens=? WHERE company_id=? AND suite=? AND case_id=?');
         $q->execute([$status,$answer===null?null:iqia_clip($answer,4000),(int)((microtime(true)-$start)*1000),isset($usage['input_tokens'])?max(0,(int)$usage['input_tokens']):null,isset($usage['output_tokens'])?max(0,(int)$usage['output_tokens']):null,$cid,IQIA_EVAL_SUITE,$case['id']]);
         return iqia_eval_report($db,$cid);

@@ -12,6 +12,28 @@ function iqia_emit(array $data): void {
     echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)."\n";
     flush();
 }
+/** Only fixed API error codes are retained; never include provider messages, keys or payloads. */
+function iqia_response_error_code(string $raw): string {
+    $d=json_decode($raw,true);$e=is_array($d)?($d['error']??null):null;
+    if(!is_array($e))return '';
+    $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json'];
+    foreach(['code','type'] as $field)if(is_string($e[$field]??null)&&in_array($e[$field],$allowed,true))return $e[$field];
+    return '';
+}
+function iqia_response_diagnostic(Throwable $e): string {
+    $m=$e->getMessage();
+    if(preg_match('/^response_http_([1-5][0-9]{2})(?::([a-z_]+))?$/D',$m,$p)){
+        $http=(int)$p[1];$code=$p[2]??'';
+        $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json'];
+        $code=in_array($code,$allowed,true)?' · '.$code:'';
+        $hint=match($http){400=>'Solicitud rechazada; revisar parámetros.',401=>'Autenticación rechazada.',403=>'Permiso o acceso rechazado.',404=>'Modelo o recurso no disponible.',429=>'Límite de uso, cuota o facturación.',default=>$http>=500?'Servicio del proveedor no disponible.':'Respuesta HTTP no aceptada.'};
+        return 'HTTP '.$http.$code.' — '.$hint;
+    }
+    if(preg_match('/^response_transport_([0-9]{1,3})$/D',$m,$p))return 'Fallo de transporte cURL '.$p[1].'.';
+    if($m==='response_incomplete_transport')return 'Respuesta del proveedor incompleta o inesperada.';
+    if($m==='decision_comparison_not_completed')return 'No se completó la comparación de decisiones.';
+    return 'Excepción interna; requiere revisión del registro del servidor.';
+}
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $stream=$emit!==null;$payload['stream']=$stream;
     $ch=curl_init('https://api.openai.com/v1/responses');
@@ -34,8 +56,13 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
             return strlen($chunk);
         });
     }
-    $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
-    if($raw===false||$http<200||$http>=300||$failure)throw new RuntimeException('response_http_'.$http);
+    $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$errno=curl_errno($ch);curl_close($ch);
+    if($raw===false)throw new RuntimeException('response_transport_'.$errno);
+    if($http<200||$http>=300||$failure){
+        $code=(!$stream&&is_string($raw))?iqia_response_error_code($raw):'';
+        if($http===0)throw new RuntimeException('response_transport_'.$errno);
+        throw new RuntimeException('response_http_'.$http.($code!==''?':'.$code:''));
+    }
     if(!$stream)$result=json_decode((string)$raw,true,512,JSON_THROW_ON_ERROR);
     if(!is_array($result)||!in_array($result['status']??'',['completed','incomplete'],true))throw new RuntimeException('response_incomplete_transport');
     return $result;

@@ -26,6 +26,15 @@ checkEval(iqia_eval_step($db,1,$config,fn()=>throw new RuntimeException('must no
 checkEval(iqia_eval_report($db,2)['done']===0,'company results isolated');
 $report=iqia_eval_step($db,2,$config,fn()=>throw new RuntimeException('provider error'));
 checkEval($report['done']===1&&$report['passed']===0&&$report['cases'][0]['status']==='error','provider failure not counted as pass');
+checkEval($report['diagnostic_paused']===true&&str_starts_with($report['cases'][0]['answer'],'Diagnóstico API: '),'technical failure pauses live suite');
+$called=false;$report=iqia_eval_step($db,2,$config,function()use(&$called){$called=true;throw new RuntimeException('must not call');});
+checkEval(!$called&&$report['diagnostic_paused'],'paused suite makes no provider calls');
+checkEval(iqia_response_error_code('{"error":{"code":"insufficient_quota","message":"private"}}')==='insufficient_quota','known API code retained');
+checkEval(iqia_response_error_code('{"error":{"code":"sk-sensitive","message":"secret"}}')==='','unknown API code discarded');
+checkEval(str_contains(iqia_response_diagnostic(new RuntimeException('response_http_429:insufficient_quota')),'insufficient_quota'),'quota diagnosis');
+checkEval(!str_contains(iqia_response_diagnostic(new RuntimeException('private secret')),'secret'),'exception details redacted');
+// Simulate historical error from before diagnostics to exercise interruption recovery independently.
+$db->exec("UPDATE iqia_eval_results SET answer=NULL WHERE company_id=2 AND status='error'");
 $q=$db->prepare("INSERT INTO iqia_eval_results(company_id,suite,case_id,status) VALUES (2,?,?,'running')");$q->execute([IQIA_EVAL_SUITE,$cases[1]['id']]);
 $report=iqia_eval_step($db,2,$config,fn()=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'25000']]]]]);
 checkEval($report['done']===3&&$report['cases'][1]['status']==='error'&&$report['cases'][2]['status']==='failed','interrupted and wrong outputs recorded distinctly');
