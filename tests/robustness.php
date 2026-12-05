@@ -28,6 +28,8 @@ ensure(true,'200 multilingual context budget stress scenarios');
 $cases=array_column(iqia_eval_cases(),null,'id');
 ensure(iqia_eval_grade($cases['restricciones_complejas'],'B')&&!iqia_eval_grade($cases['restricciones_complejas'],'A'),'multi-constraint grading');
 ensure(iqia_eval_grade($cases['frustracion'],'El anticipo correcto es $9,000.')&&!iqia_eval_grade($cases['frustracion'],'El anticipo es 8,000.'),'repair grading');
+ensure(iqia_eval_grade($cases['frustracion'],'Me equivoqué: el anticipo del 50% de 18,000 es 9,000.'),'repair accepts full original amount and correct deposit');
+foreach(['El anticipo es 19,000.','El anticipo es 9,000.50.','El anticipo es 9,000 o 8,000.','El anticipo es 18,000.','Es tu culpa: 9,000.'] as $wrong)ensure(!iqia_eval_grade($cases['frustracion'],$wrong),'repair rejects wrong amount or blame');
 ensure(iqia_eval_grade($cases['iniciativa_riesgo'],'Faltan $50,000 de liquidez.')&&!iqia_eval_grade($cases['iniciativa_riesgo'],'Hay que abrir otro negocio.'),'risk grading');
 for($i=0;$i<100;$i++){
     $bad=json_encode(['objective'=>'x','criteria'=>'x','uncertainty'=>'x','provisional_choice'=>'Z','rationale'=>'x','options'=>array_fill(0,2+($i%3),['id'=>'A','action'=>'x','benefit'=>'x','risk'=>'x','conditions'=>'x'])]);

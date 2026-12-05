@@ -1,6 +1,6 @@
 {
-  "version": "0.3.11",
-  "release": "straipy-structured-decision-and-grading",
+  "version": "0.3.12",
+  "release": "straipy-exact-amount-grading",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -24,7 +24,9 @@
     "authenticated-evaluation-navigation",
     "structured-decision-first-pass",
     "transparent-preference-regrading",
-    "bounded-evaluation-resume"
+    "bounded-evaluation-resume",
+    "numeric-boundary-regression",
+    "transparent-repair-regrading"
   ],
   "date": "2026-12-05"
 }
