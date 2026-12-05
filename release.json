@@ -1,6 +1,6 @@
 {
-  "version": "0.3.6",
-  "release": "iqia-intelligence-robustness",
+  "version": "0.3.7",
+  "release": "iqia-api-diagnostic-recovery",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -14,7 +14,9 @@
     "scheduler-cli",
     "worker-heartbeat",
     "16-live-evaluation-cases",
-    "robustness-tests"
+    "robustness-tests",
+    "bounded-api-recovery",
+    "safe-provider-diagnostics"
   ],
-  "date": "2026-12-04"
+  "date": "2026-12-05"
 }

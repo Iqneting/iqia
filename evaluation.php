@@ -61,7 +61,8 @@ function iqia_eval_report(PDO $db,int $cid): array {
         $cases[]=$r;
     }
     $paused=false;foreach($cases as $r)if(($r['status']??'')==='error'&&str_starts_with((string)($r['answer']??''),'Diagnóstico API: ')){$paused=true;break;}
-    return ['suite'=>IQIA_EVAL_SUITE,'total'=>count($cases),'done'=>$done,'passed'=>$passed,'cases'=>$cases,'diagnostic_paused'=>$paused];
+    $recovery=null;try{$recovery=iqia_eval_recovery_status($db,$cid);}catch(PDOException $e){/* First run before recovery table exists. */}
+    return ['suite'=>IQIA_EVAL_SUITE,'total'=>count($cases),'done'=>$done,'passed'=>$passed,'cases'=>$cases,'diagnostic_paused'=>$paused,'recovery'=>$recovery];
 }
 /** One bounded live call per step, with persistent results and no customer messages. */
 function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null): array {
@@ -99,5 +100,63 @@ function iqia_eval_step(PDO $db,int $cid,array $config,?callable $provider=null)
         $q=$db->prepare('UPDATE iqia_eval_results SET status=?,answer=?,elapsed_ms=?,input_tokens=?,output_tokens=? WHERE company_id=? AND suite=? AND case_id=?');
         $q->execute([$status,$answer===null?null:iqia_clip($answer,4000),(int)((microtime(true)-$start)*1000),isset($usage['input_tokens'])?max(0,(int)$usage['input_tokens']):null,isset($usage['output_tokens'])?max(0,(int)$usage['output_tokens']):null,$cid,IQIA_EVAL_SUITE,$case['id']]);
         return iqia_eval_report($db,$cid);
+    }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+}
+
+/** One recovery attempt per revision: never loop against an unavailable provider.
+ * Keep the prior diagnosis and successful test results. Only a real successful probe
+ * authorizes rescheduling technical failures; ordinary incorrect answers stay intact. */
+function iqia_eval_recovery_schema(PDO $db): void {
+    $db->exec("CREATE TABLE IF NOT EXISTS iqia_eval_recovery (
+      company_id BIGINT UNSIGNED NOT NULL,suite VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      revision VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      status ENUM('running','recovered','blocked') NOT NULL,diagnostic VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY(company_id,suite,revision),FOREIGN KEY(company_id) REFERENCES iqia_companies(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+const IQIA_RECOVERY_REVISION='0.3.7';
+function iqia_eval_recovery_status(PDO $db,int $cid): ?array {
+    $q=$db->prepare('SELECT status,diagnostic,updated_at FROM iqia_eval_recovery WHERE company_id=? AND suite=? AND revision=?');
+    $q->execute([$cid,IQIA_EVAL_SUITE,IQIA_RECOVERY_REVISION]);return $q->fetch()?:null;
+}
+function iqia_eval_recover(PDO $db,int $cid,array $config,?callable $provider=null): ?array {
+    iqia_eval_schema($db);iqia_eval_recovery_schema($db);
+    $lock='iqia_eval_'.substr(hash('sha256',$cid.':'.IQIA_EVAL_SUITE),0,40);
+    $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
+    if((int)$q->fetchColumn()!==1)return ['status'=>'busy'];
+    try{
+        $previous=iqia_eval_recovery_status($db,$cid);
+        if($previous){
+            if($previous['status']==='running'){
+                $q=$db->prepare("UPDATE iqia_eval_recovery SET status='blocked',diagnostic='Diagnóstico interrumpido; no se repetirá automáticamente.' WHERE company_id=? AND suite=? AND revision=?");
+                $q->execute([$cid,IQIA_EVAL_SUITE,IQIA_RECOVERY_REVISION]);return iqia_eval_recovery_status($db,$cid);
+            }
+            return $previous;
+        }
+        $report=iqia_eval_report($db,$cid);
+        if(!$report['diagnostic_paused'])return null;
+        $key=$config['openai_api_key']??'';
+        if(!is_string($key)||$key==='')return null;
+        $q=$db->prepare("INSERT INTO iqia_eval_recovery(company_id,suite,revision,status,diagnostic) VALUES (?,?,?,'running','Comprobando conexión al modelo configurado.')");
+        $q->execute([$cid,IQIA_EVAL_SUITE,IQIA_RECOVERY_REVISION]);
+        $status='blocked';$diagnostic='El modelo no devolvió la respuesta de control esperada.';
+        try{
+            $payload=['model'=>$config['openai_model']??'gpt-6.2-astra','input'=>[['role'=>'user','content'=>'Responde únicamente el número 100.']],'reasoning'=>['effort'=>'low'],'max_output_tokens'=>4096,'store'=>false];
+            $r=$provider?$provider($key,$payload):iqia_response_call($key,$payload,null,45);
+            if(($r['status']??'')==='completed'&&trim(iqia_result_text($r))==='100'){
+                $status='recovered';$diagnostic='Conexión comprobada. Se reprogramaron solamente los errores técnicos.';
+            }
+        }catch(Throwable $e){$diagnostic=iqia_response_diagnostic($e);}
+        $db->beginTransaction();
+        try{
+            if($status==='recovered'){
+                $q=$db->prepare("DELETE FROM iqia_eval_results WHERE company_id=? AND suite=? AND status='error'");
+                $q->execute([$cid,IQIA_EVAL_SUITE]);
+            }
+            $q=$db->prepare('UPDATE iqia_eval_recovery SET status=?,diagnostic=? WHERE company_id=? AND suite=? AND revision=?');
+            $q->execute([$status,$diagnostic,$cid,IQIA_EVAL_SUITE,IQIA_RECOVERY_REVISION]);$db->commit();
+        }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+        return iqia_eval_recovery_status($db,$cid);
     }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
 }

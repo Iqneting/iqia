@@ -119,7 +119,7 @@ try {
         $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>true,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
     }
 }catch(DomainException $e){$out=['error'=>$e->getMessage()];$status=422;}
-catch(Throwable $e){$out=['error'=>'No se pudo completar la operación. Intenta nuevamente.'];$status=503;error_log('IQIA chat: '.get_class($e).' / '.$e->getCode());}
+catch(Throwable $e){$diagnostic=iqia_response_diagnostic($e);$out=['error'=>'No se pudo completar la operación. '.$diagnostic];$status=503;error_log('IQIA chat: '.$diagnostic);}
 finally{
     if($db instanceof PDO){
         if($db->inTransaction())$db->rollBack();

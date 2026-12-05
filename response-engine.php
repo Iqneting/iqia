@@ -16,7 +16,7 @@ function iqia_emit(array $data): void {
 function iqia_response_error_code(string $raw): string {
     $d=json_decode($raw,true);$e=is_array($d)?($d['error']??null):null;
     if(!is_array($e))return '';
-    $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json'];
+    $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded','server_is_overloaded','slow_down'];
     foreach(['code','type'] as $field)if(is_string($e[$field]??null)&&in_array($e[$field],$allowed,true))return $e[$field];
     return '';
 }
@@ -24,7 +24,7 @@ function iqia_response_diagnostic(Throwable $e): string {
     $m=$e->getMessage();
     if(preg_match('/^response_http_([1-5][0-9]{2})(?::([a-z_]+))?$/D',$m,$p)){
         $http=(int)$p[1];$code=$p[2]??'';
-        $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json'];
+        $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded','server_is_overloaded','slow_down'];
         $code=in_array($code,$allowed,true)?' · '.$code:'';
         $hint=match($http){400=>'Solicitud rechazada; revisar parámetros.',401=>'Autenticación rechazada.',403=>'Permiso o acceso rechazado.',404=>'Modelo o recurso no disponible.',429=>'Límite de uso, cuota o facturación.',default=>$http>=500?'Servicio del proveedor no disponible.':'Respuesta HTTP no aceptada.'};
         return 'HTTP '.$http.$code.' — '.$hint;
@@ -37,10 +37,12 @@ function iqia_response_diagnostic(Throwable $e): string {
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $stream=$emit!==null;$payload['stream']=$stream;
     $ch=curl_init('https://api.openai.com/v1/responses');
-    $result=null;$buffer='';$event='';$failure=false;
+    $result=null;$buffer='';$event='';$failure=false;$errorBody='';$errorCode='';
     curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>!$stream,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>$timeout,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json','Accept: '.($stream?'text/event-stream':'application/json')],CURLOPT_POSTFIELDS=>json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]);
     if($stream){
-        curl_setopt($ch,CURLOPT_WRITEFUNCTION,static function($handle,string $chunk)use(&$result,&$buffer,&$event,&$failure,$emit): int {
+        curl_setopt($ch,CURLOPT_WRITEFUNCTION,static function($handle,string $chunk)use(&$result,&$buffer,&$event,&$failure,&$errorBody,&$errorCode,$emit): int {
+            $status=(int)curl_getinfo($handle,CURLINFO_HTTP_CODE);
+            if($status>=400){$errorBody.=substr($chunk,0,max(0,16384-strlen($errorBody)));return strlen($chunk);}
             $buffer.=$chunk;
             while(($pos=strpos($buffer,"\n"))!==false){
                 $line=rtrim(substr($buffer,0,$pos),"\r");$buffer=substr($buffer,$pos+1);
@@ -50,7 +52,7 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
                 $t=$d['type']??'';
                 if($t==='response.output_text.delta'&&is_string($d['delta']??null))$emit(['type'=>'delta','text'=>$d['delta']]);
                 elseif(in_array($t,['response.completed','response.incomplete'],true))$result=$d['response']??null;
-                elseif(in_array($t,['response.failed','error'],true))$failure=true;
+                elseif(in_array($t,['response.failed','error'],true)){$failure=true;$errorCode=iqia_response_error_code(json_encode(['error'=>$d['response']['error']??$d['error']??$d],JSON_INVALID_UTF8_SUBSTITUTE)?:'');}
                 elseif($t==='response.web_search_call.in_progress'||$t==='response.web_search_call.searching')$emit(['type'=>'stage','text'=>'Consultando fuentes en internet']);
             }
             return strlen($chunk);
@@ -59,7 +61,7 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
     $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$errno=curl_errno($ch);curl_close($ch);
     if($raw===false)throw new RuntimeException('response_transport_'.$errno);
     if($http<200||$http>=300||$failure){
-        $code=(!$stream&&is_string($raw))?iqia_response_error_code($raw):'';
+        $code=$stream?($errorCode?:iqia_response_error_code($errorBody)):(is_string($raw)?iqia_response_error_code($raw):'');
         if($http===0)throw new RuntimeException('response_transport_'.$errno);
         throw new RuntimeException('response_http_'.$http.($code!==''?':'.$code:''));
     }

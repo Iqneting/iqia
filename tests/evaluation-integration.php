@@ -40,3 +40,24 @@ $report=iqia_eval_step($db,2,$config,fn()=>['status'=>'completed','output'=>[['t
 checkEval($report['done']===3&&$report['cases'][1]['status']==='error'&&$report['cases'][2]['status']==='failed','interrupted and wrong outputs recorded distinctly');
 checkEval(iqia_eval_report($db,1)['passed']===16,'other company remains unchanged');
 echo "All evaluation integration checks passed.\n";
+
+// Recovery probes must be bounded and preserve completed cases.
+iqia_eval_recovery_schema($db);
+$db->exec("DELETE FROM iqia_eval_recovery WHERE company_id=2");
+$db->exec("UPDATE iqia_eval_results SET answer='Diagnóstico API: fallo anterior' WHERE company_id=2 AND status='error'");
+$called=0;
+$probe=function($key,$payload)use(&$called){$called++;checkEval($payload['store']===false&&!isset($payload['tools'])&&$payload['reasoning']['effort']==='low','recovery uses minimal private synthetic request');return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'100']]]]]];};
+$rec=iqia_eval_recover($db,2,$config,$probe);
+checkEval($rec['status']==='recovered'&&$called===1,'successful probe permits recovery');
+$rep=iqia_eval_report($db,2);
+checkEval(!$rep['diagnostic_paused']&&$rep['done']===1&&$rep['cases'][2]['status']==='failed','only technical errors rescheduled; incorrect answer preserved');
+iqia_eval_recover($db,2,$config,$probe);
+checkEval($called===1,'probe cannot repeat in same revision');
+$db->exec("UPDATE iqia_eval_results SET status='error',answer='Diagnóstico API: fallo posterior' WHERE company_id=2 AND case_id='correccion'");
+$rec=iqia_eval_recover($db,2,$config,$probe);
+checkEval($called===1&&iqia_eval_report($db,2)['diagnostic_paused'],'later failure does not restart repeated recovery');
+$db->exec("DELETE FROM iqia_eval_recovery WHERE company_id=2");
+$rec=iqia_eval_recover($db,2,$config,fn()=>throw new RuntimeException('response_http_429:project_spend_limit_exceeded'));
+checkEval($rec['status']==='blocked'&&str_contains($rec['diagnostic'],'project_spend_limit_exceeded')&&iqia_eval_report($db,2)['diagnostic_paused'],'quota failure retained without reopening cases');
+checkEval(iqia_eval_report($db,1)['passed']===16,'recovery remains tenant isolated');
+echo "All recovery checks passed.\n";

@@ -94,7 +94,7 @@ async function autoEvaluate(){
   const r=await fetch('evaluation-api.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:'{}',keepalive:true});
   if(r.status===401||r.status===403){evalFinished=true;return;}
   if(!r.ok){evalFinished=true;return;}
-  const d=await r.json();if(d.disabled||d.done===d.total&&!d.busy)evalFinished=true;
+  const d=await r.json();if(d.disabled||d.diagnostic_paused||d.done===d.total&&!d.busy)evalFinished=true;
  }catch(e){evalFinished=true;}finally{evaluating=false;}
 }
 if(canEvaluate){setTimeout(()=>void autoEvaluate(),20000);setInterval(()=>void autoEvaluate(),30000);}

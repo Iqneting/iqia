@@ -32,7 +32,16 @@ try{
         // Real evaluations are limited to the development installation with exactly one company.
         if(microtime(true)-$start<90&&(int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()===1){
             try{$cid=(int)$db->query('SELECT id FROM iqia_companies LIMIT 1')->fetchColumn();$config=iqia_ai_config($cid);
-                if(!empty($config['openai_api_key']))iqia_eval_step($db,$cid,$config);
+                if(!empty($config['openai_api_key'])){
+                    $report=iqia_eval_report($db,$cid);
+                    if($report['diagnostic_paused']){
+                        $recovery=iqia_eval_recover($db,$cid,$config);
+                        if(($recovery['status']??'')==='blocked')$errors++;
+                    }else{
+                        $report=iqia_eval_step($db,$cid,$config);
+                        if(!empty($report['diagnostic_paused']))$errors++;
+                    }
+                }
             }catch(Throwable $e){$errors++;error_log('IQIA scheduler evaluation: '.get_class($e));}
         }
     }finally{
