@@ -30,7 +30,7 @@ function iqia_cosine(array $a,array $b): float {
     for($i=0;$i<512;$i++){$x=(float)$a[$i];$y=(float)$b[$i];$dot+=$x*$y;$aa+=$x*$x;$bb+=$y*$y;}
     return $aa>0&&$bb>0?$dot/sqrt($aa*$bb):-1.0;
 }
-function iqia_semantic_recall(PDO $db,int $cid,int $uid,string $key,string $msg,int $oldest): array {
+function iqia_semantic_recall(PDO $db,int $cid,int $uid,string $key,string $msg,int $oldest,int $limit=3,float $threshold=0.42): array {
     if(!iqia_embedding_allowed($msg))return [];
     $db->exec("CREATE TABLE IF NOT EXISTS iqia_message_vectors (
         company_id BIGINT UNSIGNED NOT NULL, message_id BIGINT UNSIGNED NOT NULL,
@@ -64,10 +64,10 @@ function iqia_semantic_recall(PDO $db,int $cid,int $uid,string $key,string $msg,
     $q->execute([$cid,$uid,$oldest]);$best=[];
     while($r=$q->fetch()){
         $v=json_decode($r['vector_json'],true);if(!is_array($v))continue;
-        $score=iqia_cosine($vectors[0],$v);if($score<0.32)continue;
+        $score=iqia_cosine($vectors[0],$v);if($score<$threshold)continue;
         unset($r['vector_json']);$r['score']=$score;$best[]=$r;
         usort($best,static function($a,$b){return $b['score']<=>$a['score'];});
-        if(count($best)>6)array_pop($best);
+        if(count($best)>$limit)array_pop($best);
     }
     foreach($best as &$r)unset($r['score']);unset($r);
     return $best;

@@ -23,6 +23,15 @@ file_counts={"extract":0,"reply":0,"original":0}
 class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        wire=p.copy()
+        if isinstance(p.get("input"),list) and p["input"] and p["input"][0].get("role")=="developer":
+            items=list(p["input"]);prefix=[]
+            while items and items[0].get("role")=="developer": prefix.append(items.pop(0)["content"])
+            p={**p,"instructions":"".join(prefix),"input":items}
+            name=p.get("text",{}).get("format",{}).get("name","")
+            if name=="research_intent": p["input"]=items[0]["content"]
+        elif not os.environ.get("IQIA_FIXTURE_BASELINE") and self.path.endswith("/responses"):
+            raise AssertionError("Developer prefix must precede dynamic payload")
         name=p.get("text",{}).get("format",{}).get("name","")
         sample=usage[scenario]
         sample["calls"]+=1
@@ -119,7 +128,7 @@ class Mock(BaseHTTPRequestHandler):
             body="1 de diciembre: boleto de prueba. 2 de diciembre: hospedaje de prueba. Total de prueba: 15080 MXN."
         elif scenario=="conversation": body="Respuesta directa de aceptación."
         else: body="[]"
-        measured_input=token_count(p)
+        measured_input=token_count(wire)
         measured_output=token_count(body)
         sample["input_tokens"]+=measured_input
         sample["output_tokens"]+=measured_output
@@ -361,6 +370,9 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
                 page.get_by_text("Trabajo detenido",exact=True).last.wait_for(timeout=10000)
                 job=context.request.get(url+f"/pdf-jobs-api.php?id={stopid}").json()["job"]
                 check(job["status"]=="cancelled" and counts["search"]==before["search"],"stop persisted without paid search")
+            # Real DOM presentation, mobile overflow and injection resistance.
+            if not os.environ.get("IQIA_FIXTURE_BASELINE"):
+                check(page.evaluate("""() => {const e=document.createElement('div');renderAnswer(e,'## Gastos\\n\\n| Fecha | Concepto | Importe |\\n| --- | --- | ---: |\\n| 2 dic. | Hotel | $1,100.00 |\\n| **Total** | | **$1,100.00** |\\n\\n- Aclaración\\n\\n<img src=x onerror=alert(1)>');return e.querySelectorAll('table tbody tr').length===2&&e.querySelector('th').textContent==='Fecha'&&e.querySelector('td strong').textContent==='Total'&&e.querySelector('li').textContent==='Aclaración'&&!e.querySelector('img')&&e.textContent.includes('<img');}"""),"safe Markdown table and formatting render without HTML injection")
             # Delivery and depth are independent. Explicit delegation works; correction cancels and still answers.
             scenario="delegation";page.locator("button.send:not([disabled])").wait_for(timeout=20000)
             page.locator("#message").fill("Déjalo trabajando mientras salgo")

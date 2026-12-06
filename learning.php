@@ -36,7 +36,7 @@ function iqia_learning_context(PDO $db,int $cid,int $uid): array {
       ORDER BY f.source_message_id DESC LIMIT 60");
     $q->execute([$cid,$uid]);return $q->fetchAll();
 }
-function iqia_learning_relevant(PDO $db,int $cid,int $uid,string $query,int $limit=30): array {
+function iqia_learning_relevant(PDO $db,int $cid,int $uid,string $query,int $limit=30,bool $relevantOnly=false): array {
     $recent=iqia_learning_context($db,$cid,$uid);
     $terms=iqia_retrieval_terms($query);$matched=[];
     if($terms){
@@ -48,8 +48,8 @@ function iqia_learning_relevant(PDO $db,int $cid,int $uid,string $query,int $lim
             return ($score($b)<=>$score($a))?:((int)$b['source_message_id']<=>(int)$a['source_message_id']);
         });
     }
-    $all=[];foreach(array_merge($matched,array_slice($recent,0,12)) as $r)if(!isset($all[$r['fact_key']]))$all[$r['fact_key']]=$r;
-    return iqia_context_rows(array_values($all),16000,max(12,min(60,$limit)));
+    $all=[];foreach(array_merge($matched,$relevantOnly?[]:array_slice($recent,0,12)) as $r)if(!isset($all[$r['fact_key']]))$all[$r['fact_key']]=$r;
+    return iqia_context_rows(array_values($all),16000,max(1,min(60,$limit)));
 }
 function iqia_learning_safe(string $s): bool {
     return !preg_match('/(?:sk-[a-z0-9_-]{16,}|-----BEGIN .*PRIVATE KEY-----|\b(?:contrase(?:ñ|n)a|password|api[\s_-]*key|token de acceso|clave secreta|tarjeta bancaria|número de tarjeta|diagnóstico|enfermedad|religión|orientación sexual|domicilio particular)\b)/iu',$s);

@@ -48,6 +48,31 @@ function iqia_response_terminal_error(Throwable $e): bool {
     return ($http>=400&&$http<500&&!in_array($http,[408,409,425],true))||
         in_array($p[2]??'',['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','billing_hard_limit_reached','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded'],true);
 }
+/** Only lighter operations use specialist models; preserve the configured flagship for review, private evidence, decisions and difficult work. */
+function iqia_specialist_model(string $main,string $purpose,array $config): string {
+    if(!in_array($purpose,['research_intent','learning_facts','research_assessment'],true))return $main;
+    if(!empty($config['openai_utility_model']))return (string)$config['openai_utility_model'];
+    if($main!=='gpt-6.2-astra')return $main;
+    return $purpose==='learning_facts'?'gpt-6-luna':'gpt-6.2-sol';
+}
+function iqia_chat_model(string $main,array $route,array $config,bool $privateOrDocument=false): string {
+    if($main!=='gpt-6.2-astra'||$privateOrDocument||!empty($route['review'])||!empty($route['decision'])||!empty($route['tools'])||($route['mode']??'')!=='quick'||($route['context_scope']??'')!=='self_contained')return $main;
+    return (string)($config['openai_fast_model']??'gpt-6.2-sol');
+}
+function iqia_cache_payload(array $payload): array {
+    if(!is_string($payload['instructions']??null)||$payload['instructions']===''||!isset($payload['input']))return $payload;
+    $input=is_array($payload['input'])?$payload['input']:[['role'=>'user','content'=>(string)$payload['input']]];
+    $instructions=$payload['instructions'];unset($payload['instructions']);
+    // Stable developer guidance precedes all changing conversation and private evidence.
+    $prefix=function_exists('iqia_conversation_policy')?iqia_conversation_policy():'';
+    if($prefix!==''&&str_starts_with($instructions,$prefix)&&strlen($instructions)>strlen($prefix)){
+        $tail=substr($instructions,strlen($prefix));
+        array_unshift($input,['role'=>'developer','content'=>$tail]);
+        array_unshift($input,['role'=>'developer','content'=>$prefix]);
+    }else array_unshift($input,['role'=>'developer','content'=>$instructions]);
+    $payload['input']=$input;
+    return $payload;
+}
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $purpose=$payload['text']['format']['name']??(!empty($payload['tools'])?'web_research':'response');
     // Existing research rounds use 2–3 searches; bound any other built-in tool route too.
@@ -55,10 +80,10 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
     // Specialization is configurable; never invent or assume access to a cheaper model.
     $cid=$GLOBALS['iqia_budget_scopes'][hash('sha256',$key)]??0;
     if($cid>0&&in_array($purpose,['research_intent','learning_facts','research_assessment'],true)){
-        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$light=$cfg['openai_utility_model']??'';
-        if(is_string($light)&&$light!=='')$payload['model']=$light;
+        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$payload['model']=iqia_specialist_model((string)($payload['model']??''),$purpose,$cfg);
         $payload['reasoning']=['effort'=>'low'];
     }
+    $payload=iqia_cache_payload($payload);
     $ticket=iqia_budget_begin($key,$purpose,(string)($payload['model']??'unknown'));
     try{$r=iqia_response_transport($key,$payload,$emit,$timeout);}
     catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}

@@ -129,3 +129,16 @@ foreach([['delivery'=>'background','background_authority'=>'current_user'],['del
 }
 $p=iqia_core_plan('fixture','fixture','No es tarea, dame las direcciones aquí',$historyIntent,iqia_route('No es tarea, dame las direcciones aquí',$c),$semanticFixture(array_replace($lookupPlan,['delivery'=>'conversation','cancel_targets'=>['task:5'],'task_objective'=>'Listado'])),[],[['target'=>'task:5','status'=>'running']]);
 check($p['external']&&$p['cancel_targets']===['task:5']&&iqia_core_background_objective($p)===null,'cancellation and requested new result are independent');
+
+require_once __DIR__.'/../response-engine.php';
+check(iqia_specialist_model('gpt-6.2-astra','research_intent',[])==='gpt-6.2-sol','efficient semantic coordinator default');
+check(iqia_specialist_model('gpt-6.2-astra','learning_facts',[])==='gpt-6-luna','light batched learning');
+check(iqia_specialist_model('gpt-6.2-astra','response',[])==='gpt-6.2-astra','main capability unchanged');
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'quick','context_scope'=>'self_contained'],[])==='gpt-6.2-sol','simple independent response uses efficient model');
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'decision','review'=>true],[])==='gpt-6.2-astra','complex reasoning remains flagship');
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'quick','context_scope'=>'self_contained'],[],true)==='gpt-6.2-astra','private or document work retains flagship');
+$h8=[];for($i=8;$i>0;$i--)$h8[]=['id'=>$i,'role'=>'user','content'=>'Mensaje '.$i];
+check(count(iqia_recent_context($h8,18000,4)['input'])===4,'ordinary context window four messages');
+check(count(iqia_recent_context($h8,64000,30)['input'])===8,'extended context retains history');
+$cache=iqia_cache_payload(['instructions'=>iqia_conversation_policy().' Ajuste variable','input'=>[['role'=>'user','content'=>'Dato privado']]]);
+check(!isset($cache['instructions'])&&$cache['input'][0]['role']==='developer'&&$cache['input'][0]['content']===iqia_conversation_policy()&&$cache['input'][2]['content']==='Dato privado','stable developer prefix before changing data');

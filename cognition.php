@@ -11,10 +11,10 @@ function iqia_clip(string $s,int $limit): string {
     else {while($head!==''&&!preg_match('//u',$head))$head=substr($head,0,-1);while($tail!==''&&!preg_match('//u',$tail))$tail=substr($tail,1);}
     return $head."\n[Fragmento intermedio omitido por límite de contexto.]\n".$tail;
 }
-function iqia_recent_context(array $descending,int $budget=64000): array {
+function iqia_recent_context(array $descending,int $budget=64000,int $maxMessages=30): array {
     $input=[];$oldest=PHP_INT_MAX;$remaining=$budget;
     foreach($descending as $i=>$m){
-        if($remaining<100)break;
+        if($remaining<100||count($input)>=$maxMessages)break;
         if(!in_array($m['role']??'',['user','assistant'],true)||!is_string($m['content']??null))continue;
         // Reserve room for more than one turn; do not discard all context after a large answer.
         $cap=min($remaining,$i<4?16000:5000);
@@ -32,7 +32,7 @@ function iqia_turn_policy(string $message,array $history,array $route): string {
     if($history)$s.=' Esta solicitud puede depender del turno anterior. Retoma su objetivo, requisitos y último resultado sin reiniciar el tema.';
     if(($route['mode']??'')==='edit')$s.=' Entrega directamente la versión revisada o transformada completa. No cambies hechos ni condiciones no solicitados.';
     if(($route['mode']??'')==='quick')$s.=' Responde de forma conversacional y breve, sin secciones innecesarias.';
-    $s.=' Estilo conversacional por defecto: responde directamente, en español cotidiano cuando corresponda, sin introducciones de relleno. En conversaciones simples usa una a tres frases y en consultas ordinarias uno o dos párrafos compactos. Evita encabezados, listas y conclusiones repetidas cuando no aporten valor. No repitas el nombre del usuario ni su pregunta. Si solicita detalle, un documento completo, código o un formato concreto, entrega todo lo necesario. La brevedad es una preferencia de presentación, no una reducción del análisis ni de la precisión. Conserva información importante y limitaciones reales.';
+    $s.=' Estilo conversacional por defecto: responde directamente, en español cotidiano cuando corresponda, sin introducciones de relleno. En conversaciones simples usa una a tres frases y en consultas ordinarias uno o dos párrafos compactos. Evita encabezados, listas y conclusiones repetidas cuando no aporten valor. No repitas el nombre del usuario ni su pregunta. Si solicita detalle, un documento completo, código o un formato concreto, entrega todo lo necesario. Usa Markdown estándar legible: párrafos cortos, encabezados descriptivos cuando aporten valor, listas ordenadas para secuencias y tablas con encabezado y separador cuando comparar columnas realmente sea más claro. En pantallas estrechas evita tablas excesivamente anchas; organiza información por bloques si se entiende mejor. No repitas símbolos decorativos, títulos ni conclusiones. La brevedad es una preferencia de presentación, no una reducción del análisis ni de la precisión. Conserva información importante y limitaciones reales.';
     return $s;
 }
 

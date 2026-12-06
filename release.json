@@ -1,6 +1,6 @@
 {
-  "version": "0.3.38",
-  "release": "straipy-economic-audit",
+  "version": "0.3.39",
+  "release": "straipy-adaptive-economy-readable-chat",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -133,7 +133,11 @@
     "legacy-conversation-repair",
     "shared-chat-worker-routing",
     "atomic-job-receipts",
-    "learning-retry-backoff"
+    "learning-retry-backoff",
+    "adaptive-specialist-models",
+    "cache-eligible-developer-prefix",
+    "compact-context-retrieval",
+    "safe-readable-markdown"
   ],
   "date": "2026-12-06"
 }
