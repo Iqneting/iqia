@@ -204,7 +204,7 @@ function watchPdf(el,job,animate=true){
  function display(){
   const j=w.job,b=w.el;
   function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?'✓ Investigación terminada y guardada.':'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
-  if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
+  if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(j.execution_profile==='lookup'){renderAnswer(b,j.result_text);addDocumentButton(b,j.result_text);}else if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
   if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);completed();return;}
   const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported,j.background?.job_worker_active,j.background?.capacity_available,j.operation,Math.floor(Number(j.age_seconds||0)/5),Math.floor(Number(j.elapsed_seconds||0)/5)]);
   if(signature===w.lastView)return;w.lastView=signature;

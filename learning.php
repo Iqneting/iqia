@@ -122,14 +122,21 @@ function iqia_learning_pending(PDO $db,int $cid,int $uid): bool {
     $q=$db->prepare("SELECT 1 FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.company_id=? AND c.user_id=? AND m.role='user' AND m.id>COALESCE(p.last_message_id,0) LIMIT 1");
     $q->execute([$cid,$uid]);return (bool)$q->fetchColumn();
 }
+function iqia_learning_due(PDO $db,int $cid,int $uid): bool {
+    $q=$db->prepare("SELECT COUNT(*)>=12 OR COALESCE(MIN(m.created_at)<=DATE_SUB(NOW(),INTERVAL 30 MINUTE),0) FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.role='user' AND c.company_id=? AND c.user_id=? AND m.id>COALESCE(p.last_message_id,0)");
+    $q->execute([$cid,$uid]);return (bool)$q->fetchColumn();
+}
 function iqia_learning_process(PDO $db,int $cid,int $uid,string $key,string $model,int $batches=1): array {
     $lock='iqia_learn_'.substr(hash('sha256',$cid.':'.$uid),0,40);
     $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
     if((int)$q->fetchColumn()!==1)return ['busy'=>true,'pending'=>true];
     try{
         iqia_learning_schema($db);$count=0;
+        // The same gate protects scheduler, legacy worker and HTTP entrypoint under one user lock.
+        if(!iqia_learning_due($db,$cid,$uid))return ['ok'=>true,'learned_records'=>0,'pending'=>iqia_learning_pending($db,$cid,$uid),'deferred'=>true];
+        iqia_budget_trace_set(bin2hex(random_bytes(16)),$uid,'learning');
         for($i=0;$i<max(1,min(4,$batches));$i++){
-            if(!iqia_learning_pending($db,$cid,$uid))break;
+            if(!iqia_learning_due($db,$cid,$uid))break;
             $count+=iqia_learning_run($db,$cid,$uid,$key,$model);
         }
         return ['ok'=>true,'learned_records'=>$count,'pending'=>iqia_learning_pending($db,$cid,$uid)];

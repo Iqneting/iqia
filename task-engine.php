@@ -71,6 +71,7 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
         $q->execute([$cid,$uid,$id]);$task=$q->fetch();
         if(!$task)throw new DomainException('Tarea no disponible.');
         if(!in_array($task['status'],['queued','running'],true))return ['status'=>$task['status']];
+        iqia_budget_trace_set($task['request_key'],$uid,'task');
         $context=json_decode($task['context_json'],true,512,JSON_THROW_ON_ERROR);
         $adaptive=!empty($context['adaptive_execution']);
         // This engine currently produces only text and public research, never external side effects.
