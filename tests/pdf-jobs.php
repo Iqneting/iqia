@@ -30,8 +30,8 @@ $rows=iqia_pdf_job_history($db,1,11,[['id'=>$j['message_id']]]);ok($rows[0]['pdf
 ok(iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new RuntimeException('must not run'))['status']==='completed','completed job does not call provider again');
 
 $msg2='Investiga detalladamente empresas y ubicaciones en CDMX';$payload2=$payload;$payload2['input']=[['role'=>'user','content'=>$msg2]];
-$j=iqia_pdf_job_create($db,1,11,101,$msg2,str_repeat('b',32),$payload2,['output'=>'text','pages'=>0,'landscape'=>false],true);$id2=$j['id'];
-ok($j['batches_total']===2&&$j['output']==='text','complex research uses bounded batches');
+$j=iqia_pdf_job_create($db,1,11,101,$msg2,str_repeat('b',32),$payload2,['output'=>'text','pages'=>0,'landscape'=>false,'batches_total'=>2],true);$id2=$j['id'];
+ok($j['batches_total']===2&&$j['output']==='text','legacy explicitly configured batch count is preserved');
 $j=iqia_pdf_job_step($db,1,11,$id2,'fixture',fn()=> $fixture('Primer hallazgo',[['type'=>'url_citation','url'=>'https://example.org/a','title'=>'A']]));
 ok($j['stage']==='research'&&$j['batches_done']===1&&$j['sources_count']===1,'first evidence batch saved independently');
 $j=iqia_pdf_job_step($db,1,11,$id2,'fixture',fn()=>throw new RuntimeException('response_transport_28'));

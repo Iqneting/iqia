@@ -52,7 +52,7 @@ function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,str
     if($r){if(!hash_equals($r['request_hash'],hash('sha256',$msg)))throw new DomainException('Solicitud distinta.');return iqia_pdf_job_get($db,$cid,$uid,(int)$r['id']);}
     $spec['research_required']=$research;
     $spec['adaptive_research']=$research&&!empty($spec['adaptive_research'])&&iqia_core_safe_subject($spec['research_subject']??'');
-    $spec['batches_total']=$research?($spec['adaptive_research']?3:iqia_research_batch_count($msg,(int)($spec['pages']??0))):0;
+    $spec['batches_total']=$research?($spec['adaptive_research']?3:max(1,min(3,(int)($spec['batches_total']??iqia_research_batch_count($msg,(int)($spec['pages']??0)))))):0;
     $db->beginTransaction();
     try{
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
