@@ -125,6 +125,7 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
             }elseif($j['stage']==='design'){
                 $e=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
                 if(($spec['output']??'pdf')==='text'){
+                    if(!empty($spec['attachment_reread_ids'])){require_once __DIR__.'/attachments.php';$payload=iqia_attachment_hydrate($db,$cid,$uid,$payload,$spec['attachment_reread_ids']);}
                     $answer=iqia_research_answer($key,$payload,$e,$provider);
                     $db->beginTransaction();
                     $q=$db->prepare("UPDATE iqia_messages SET content=? WHERE company_id=? AND id=? AND role='assistant'");$q->execute([$answer,$cid,$j['message_id']]);
@@ -133,6 +134,7 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                     return iqia_pdf_job_get($db,$cid,$uid,$id);
                 }
                 if(!isset($e['plan'])){
+                    if(!empty($spec['attachment_reread_ids'])){require_once __DIR__.'/attachments.php';$payload=iqia_attachment_hydrate($db,$cid,$uid,$payload,$spec['attachment_reread_ids']);}
                     $e['plan']=iqia_pdf_plan($key,$payload,$spec,$e,$provider);
                     // Confirm that the layout fits before marking design complete. Failed plans remain retryable.
                     iqia_pdf_render($e['plan'],$e['sources']??[],(bool)$spec['landscape']);
