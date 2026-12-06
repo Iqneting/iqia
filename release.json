@@ -1,6 +1,6 @@
 {
-  "version": "0.3.19",
-  "release": "straipy-document-progress-verified-layout",
+  "version": "0.3.20",
+  "release": "straipy-durable-research-and-artifacts",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -51,7 +51,12 @@
     "separate-local-pdf-render",
     "nonblocking-document-workflow",
     "layout-preflight-before-checkpoint",
-    "decoded-source-catalog-regression"
+    "decoded-source-catalog-regression",
+    "bounded-research-batches",
+    "persistent-text-research",
+    "transient-recovery-backoff",
+    "source-deduplication",
+    "no-repeat-synthesis"
   ],
   "date": "2026-12-06"
 }

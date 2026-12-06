@@ -18,7 +18,7 @@ try{
     if($action!=='step')pdf_json(['error'=>'Acción inválida.'],400);
     if(!in_array($job['status'],['queued','running'],true))pdf_json(['job'=>$job]);
     $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';if(!is_string($key)||$key==='')pdf_json(['error'=>'Configura la inteligencia.'],422);
-    ignore_user_abort(true);@set_time_limit(95);
+    ignore_user_abort(true);@set_time_limit(145);
     // The durable state is also visible to independent GET polling and the CLI worker.
     pdf_json(['job'=>iqia_pdf_job_step($db,$cid,$uid,$id,$key)]);
 }catch(Throwable $e){error_log('Straipy PDF API: '.get_class($e).' / '.$e->getCode());pdf_json(['error'=>'No se pudo consultar el documento. Tu avance guardado no se ha borrado.'],503);}

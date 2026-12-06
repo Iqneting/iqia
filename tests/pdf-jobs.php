@@ -17,8 +17,9 @@ $fixture=static fn($s,$a=[])=>['status'=>'completed','output'=>[['type'=>'messag
 $j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=> $fixture('Evidencia de México',[['type'=>'url_citation','url'=>'https://example.org/evidence','title'=>'Fuente de prueba']]));
 ok($j['stage']==='design'&&$j['phase']==='design'&&$j['status']==='queued'&&$j['sources_count']===1,'research checkpoint');
 $j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new RuntimeException('response_transport_28'));
-ok($j['status']==='failed'&&$j['stage']==='design','transport error preserves completed research');
-ok(iqia_pdf_job_retry($db,1,11,$id),'explicit retry');
+ok($j['status']==='queued'&&$j['stage']==='design'&&$j['retry_wait']>0,'transient transport automatically requeues without losing research');
+$j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new LogicException('must respect delay'));ok($j['status']==='queued','backoff prevents immediate paid retry');
+$db->exec("UPDATE iqia_pdf_jobs SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=".$id);
 $card=['heading'=>'Costos','body'=>'Estimación de ingredientes en México.'];$page=['heading'=>'Tacos de canasta','summary'=>'Análisis de operación','cards'=>[$card,$card],'takeaway'=>'Comprueba costos locales.','references'=>[1]];
 $j=iqia_pdf_job_step($db,1,11,$id,'fixture',function($k,$p)use($fixture,$page){$catalog=null;foreach($p['input'] as $m){$marker="\nFuentes numeradas: ";$pos=strpos($m['content']??'',$marker);if($pos!==false)$catalog=json_decode(substr($m['content'],$pos+strlen($marker)),true,512,JSON_THROW_ON_ERROR);}ok(!isset($p['tools'])&&($catalog[0]['url']??null)==='https://example.org/evidence','resume design without researching again');return $fixture(json_encode(['title'=>'Tacos de México','pages'=>[$page]],JSON_UNESCAPED_UNICODE));});
 ok($j['status']==='queued'&&$j['phase']==='render'&&!isset($j['artifact']),'validated design checkpoint before render');
@@ -27,3 +28,19 @@ ok($j['status']==='completed'&&isset($j['artifact']),'artifact committed without
 $q=$db->prepare('SELECT pdf FROM iqia_pdf_artifacts WHERE id=? AND company_id=1 AND user_id=11');$q->execute([$j['artifact']['id']]);$bytes=$q->fetchColumn();ok(str_starts_with($bytes,"%PDF-1.4\n%\xE2\xE3\xCF\xD3"),'binary PDF preserved in MariaDB');
 $rows=iqia_pdf_job_history($db,1,11,[['id'=>$j['message_id']]]);ok($rows[0]['pdf_job']['artifact']['id']===$j['artifact']['id'],'reload restores download');
 ok(iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new RuntimeException('must not run'))['status']==='completed','completed job does not call provider again');
+
+$msg2='Investiga detalladamente empresas y ubicaciones en CDMX';$payload2=$payload;$payload2['input']=[['role'=>'user','content'=>$msg2]];
+$j=iqia_pdf_job_create($db,1,11,101,$msg2,str_repeat('b',32),$payload2,['output'=>'text','pages'=>0,'landscape'=>false],true);$id2=$j['id'];
+ok($j['batches_total']===2&&$j['output']==='text','complex research uses bounded batches');
+$j=iqia_pdf_job_step($db,1,11,$id2,'fixture',fn()=> $fixture('Primer hallazgo',[['type'=>'url_citation','url'=>'https://example.org/a','title'=>'A']]));
+ok($j['stage']==='research'&&$j['batches_done']===1&&$j['sources_count']===1,'first evidence batch saved independently');
+$j=iqia_pdf_job_step($db,1,11,$id2,'fixture',fn()=>throw new RuntimeException('response_transport_28'));
+ok($j['status']==='queued'&&$j['batches_done']===1,'second batch timeout preserves first');
+$db->exec("UPDATE iqia_pdf_jobs SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=".$id2);
+$j=iqia_pdf_job_step($db,1,11,$id2,'fixture',function($k,$p)use($fixture){ok($p['max_tool_calls']===2&&$p['store']===false,'bounded recovery without changing privacy');return $fixture('Segundo hallazgo',[['type'=>'url_citation','url'=>'https://example.org/b','title'=>'B']]);});
+ok($j['stage']==='design'&&$j['sources_count']===2&&$j['batches_done']===2,'both evidence batches merged');
+$j=iqia_pdf_job_step($db,1,11,$id2,'fixture',function($k,$p)use($fixture){ok(!isset($p['tools']),'synthesis does not repeat search');return $fixture('Respuesta investigada.');});
+ok($j['status']==='completed'&&str_contains($j['result_text'],'https://example.org/b')&&!isset($j['artifact']),'durable text research completed and cited');
+$j=iqia_pdf_job_create($db,1,11,101,$msg2,str_repeat('c',32),$payload2,['output'=>'text','pages'=>0,'landscape'=>false],true);
+$j=iqia_pdf_job_step($db,1,11,$j['id'],'fixture',fn()=>throw new RuntimeException('response_http_429:insufficient_quota'));
+ok($j['status']==='failed'&&$j['attempts']===1,'billing failures never auto-retry');

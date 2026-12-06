@@ -143,9 +143,9 @@ async function pdfCall(id,action=null){
  const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'No se pudo consultar el PDF');return d.job;
 }
 function pdfWorkflow(j){
- const phase=j.phase||j.stage,steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];
- if(j.research_required||phase==='research')steps.push({key:'research',name:'Investigación y análisis',note:j.sources_count?j.sources_count+' referencias recuperadas y guardadas.':'Buscando información y organizando hallazgos.'});
- steps.push({key:'design',name:'Diseño de la presentación',note:j.pages_requested?'Estructurando '+j.pages_requested+(j.pages_requested===1?' página.':' páginas.'):'Organizando el contenido y la presentación.'},{key:'render',name:'Generación y guardado',note:'Construyendo el archivo PDF descargable.'});
+ const phase=j.phase||j.stage,text=j.output==='text',steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];
+ if(j.research_required||phase==='research')steps.push({key:'research',name:'Investigación y análisis',note:(j.batches_total>1?j.batches_done+' de '+j.batches_total+' bloques de búsqueda · ':'')+(j.sources_count?j.sources_count+' referencias guardadas.':'Buscando información pertinente.')});
+ if(text)steps.push({key:'design',name:'Síntesis y respuesta',note:'Contrastando hallazgos y redactando la respuesta.'});else steps.push({key:'design',name:'Diseño de la presentación',note:j.pages_requested?'Estructurando '+j.pages_requested+(j.pages_requested===1?' página.':' páginas.'):'Organizando el contenido y la presentación.'},{key:'render',name:'Generación y guardado',note:'Construyendo el archivo PDF descargable.'});
  const pos=steps.findIndex(s=>s.key===phase);
  return steps.map((s,i)=>({...s,state:j.status==='completed'||s.key==='request'||(pos>=0&&i<pos)?'done':s.key===phase?(j.status==='failed'?'failed':j.status==='running'?'active':'queued'):'waiting'}));
 }
@@ -155,23 +155,25 @@ function watchPdf(el,job){
  const w={el,job,active:false,stopped:false,timer:null,errors:0,lastView:''};pdfWatchers.set(id,w);
  function display(){
   const j=w.job,b=w.el;
+  if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){renderAnswer(b,j.result_text);addDocumentButton(b,j.result_text);w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);return;}
   if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);return;}
-  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,w.errors>0]);
+  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0]);
   if(signature===w.lastView)return;w.lastView=signature;
   const steps=pdfWorkflow(j),done=steps.filter(s=>s.state==='done').length,card=workNode('div','work-card');
-  card.setAttribute('aria-label','Avance del documento PDF');
-  card.append(workHeader(j.status==='failed'?'Generación interrumpida':'Straipy está trabajando',j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
+  card.setAttribute('aria-label',j.output==='text'?'Avance de investigación':'Avance del documento PDF');
+  card.append(workHeader(j.status==='failed'?'Generación interrumpida':'Straipy está trabajando',j.output==='text'?'Investigación en internet':j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
   const track=workNode('div','work-track');track.setAttribute('aria-label',done+' de '+steps.length+' etapas completadas');
   const list=workNode('ol','work-list');
   for(const s of steps){
    track.append(workNode('span','work-segment '+s.state));
    const li=workNode('li','work-step '+s.state),dot=workNode('span','work-dot',s.state==='done'?'✓':s.state==='failed'?'!':'');
    dot.setAttribute('aria-hidden','true');const t=workNode('div','work-step-text');t.append(workNode('div','work-step-name',s.name));
-   if(s.state!=='waiting')t.append(workNode('div','work-step-note',s.state==='queued'?'Pendiente de iniciar':s.state==='failed'?'Etapa no completada':s.state==='done'?(s.key==='research'&&j.sources_count?s.note:'Completado'):s.note));
+   if(s.state!=='waiting')t.append(workNode('div','work-step-note',s.state==='queued'?(j.retry_wait?'Recuperando la conexión · '+s.note:'En cola · '+s.note):s.state==='failed'?'Etapa no completada':s.state==='done'?(s.key==='research'&&j.sources_count?s.note:'Completado'):s.note));
    li.append(dot,t);list.append(li);
   }
   const footer=workNode('div','work-footer');footer.append(workNode('strong','',done+' de '+steps.length+' etapas completadas'),workNode('span','','Avance guardado'));
   card.append(track,list,footer);
+  if(j.status==='queued'&&j.error)card.append(workNode('div','work-warning',j.error));
   if(w.errors)card.append(workNode('div','work-warning','Conexión interrumpida. Consultando el último avance guardado…'));
   if(j.status==='failed'){
    w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);
@@ -184,7 +186,7 @@ function watchPdf(el,job){
   if(w.stopped)return;
   try{
    const next=await pdfCall(id);w.job=next;w.errors=0;display();
-   if(!w.stopped&&!w.active&&(next.status==='queued'||next.status==='running')){
+   if(!w.stopped&&!w.active&&!next.retry_wait&&(next.status==='queued'||next.status==='running')){
     w.active=true;
     // GET is authoritative. A long POST may return after a more recent GET; never regress the card.
     void pdfCall(id,'step').catch(()=>{if(!w.stopped){w.errors++;display();}}).finally(()=>{w.active=false;});

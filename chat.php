@@ -116,14 +116,16 @@ try {
         if($route['tools'])$payload['tools']=$route['tools'];
         if($stream)iqia_emit(['type'=>'stage','text'=>'Analizando tu solicitud']);
         $pdfSpec=iqia_pdf_intent($msg);
-        if($pdfSpec!==null){
+        $textResearch=$pdfSpec===null&&$route['mode']==='research'&&!empty($route['tools'])&&empty($route['decision']);
+        if($pdfSpec!==null||$textResearch){
+            if($textResearch)$pdfSpec=['output'=>'text','pages'=>0,'landscape'=>false];
             iqia_pdf_jobs_schema($db);
             $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
             if($artifact){$out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false];}
             else{
                 $job=iqia_pdf_job_create($db,$cid,$uid,$conv,$msg,$requestKey,$payload,$pdfSpec,!empty($route['tools']));
-                $out=['answer'=>'Documento PDF en preparación.','pdf_job'=>$job,'saved'=>true,'learning_pending'=>false];
+                $out=['answer'=>$textResearch?'Investigación en preparación.':'Documento PDF en preparación.','pdf_job'=>$job,'saved'=>true,'learning_pending'=>false];
                 if(isset($job['artifact'])){$out['artifact']=$job['artifact'];$out['answer']='PDF listo: '.$job['artifact']['title'].'.';}
             }
         }else{
