@@ -16,3 +16,5 @@ PDF, PNG, JPEG, WebP, TXT, CSV, DOCX, XLSX y PPTX. 4 MiB por archivo, 3 archivos
 
 ## Puerta de calidad permanente
 No publicar cambios por parches: auditar entrada, permisos, persistencia, contexto, coordinación, ejecución, renderizado y recuperación; correr toda la batería previa y pruebas nuevas de formatos, seguridad, relectura, archivos inválidos, recuperación de sesión y trabajo en segundo plano. Una simulación prueba el contrato y la ejecución técnica, no la calidad del proveedor real ni el costo real. Validar producción, compatibilidad de PHP y modelo, después de una ejecución autenticada con datos de prueba antes de declarar cierre integral.
+
+Los archivos idénticos reutilizan la extracción por SHA-256 dentro de la misma cuenta. Las cargas abandonadas sin mensaje se purgan después de 24 horas al realizar una nueva carga. Se conserva el original para consultas posteriores y descarga privada. La suite CI incluye contenedores Office de prueba, datos binarios, validación negativa, aislamiento de empresas/usuarios y pruebas de navegador con PDF y captura juntos, cierre/reapertura y consulta contextual sin volver a pagar la extracción.

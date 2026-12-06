@@ -1,7 +1,7 @@
 """Real UI -> HTTP -> MariaDB -> independent scheduler -> reopened UI.
 Local fixture only; runs last in CI and resets isolated local iqia_test.
 """
-import json, os, pathlib, re, shutil, subprocess, tempfile, threading, time, urllib.request
+import base64, json, os, pathlib, re, shutil, subprocess, tempfile, threading, time, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
@@ -11,6 +11,7 @@ assert os.environ.get("IQIA_TEST_USER")=="iqia_test"
 counts={"route":0,"search":0,"assess":0,"answer":0}
 quota=False
 scenario='research'
+file_counts={"extract":0,"reply":0,"original":0}
 class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -20,7 +21,18 @@ class Mock(BaseHTTPRequestHandler):
             counts["route"]+=1
             self.send_response(429);self.send_header("Content-Type","application/json");self.end_headers()
             self.wfile.write(b'{"error":{"code":"insufficient_quota"}}');return
-        if name=="research_intent":
+        if p.get("instructions","").startswith("Analiza el archivo como fuente privada"):
+            file_counts["extract"]+=1
+            part=p["input"][0]["content"][1]
+            if part["type"]=="input_image":
+                assert part["image_url"].startswith("data:image/png;base64,")
+                assert base64.b64decode(part["image_url"].split(",",1)[1]).startswith(b"\x89PNG")
+                body="Captura: se observa un indicador de prueba."
+            else:
+                assert part["type"]=="input_file"
+                assert base64.b64decode(part["file_data"].split(",",1)[1]).startswith(b"%PDF-")
+                body="Informe: importe de prueba 15,080 MXN. Página 1."
+        elif name=="research_intent":
             counts["route"]+=1
             decision={"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False}
             if scenario=="pdf":
@@ -29,11 +41,31 @@ class Mock(BaseHTTPRequestHandler):
                 decision.update(external=False,subject="",mode="edit",review=False,artifact="pdf",document_request="Informe anterior con resaltado amarillo",source_message_id=src["id"],reuse_source=True,pages=2,highlight=True)
             elif scenario=="conversation":
                 decision.update(external=False,subject="",mode="quick",review=False)
+            elif scenario in ("attachments","attachment_recall"):
+                inp=json.loads(p["input"])
+                sources=inp["private_sources"]
+                if scenario=="attachments":
+                    assert len([r for r in sources if r.get("current")])==2
+                names={r["filename"]:r["id"] for r in sources}
+                assert "captura.png" in names and "informe.pdf" in names
+                selected=[names["captura.png"],names["informe.pdf"]]
+                decision.update(external=False,subject="",mode="edit",review=False,attachment_ids=selected,attachment_reread_ids=selected if scenario=="attachments" else [])
             body=json.dumps(decision)
         elif name=="straipy_pdf_plan":
             page={"heading":"Resultado de aceptación","summary":"Datos recuperados del informe anterior.","cards":[{"heading":"Hallazgo","body":"Evidencia conservada."},{"heading":"Decisión","body":"Validar antes de invertir."}],"takeaway":"Siguiente paso: validar.","references":[1]}
             body=json.dumps({"title":"Informe de aceptación","pages":[page,page]})
+        elif scenario in ("attachments","attachment_recall") and not p.get("tools"):
+            file_counts["reply"]+=1
+            content=json.dumps(p["input"],ensure_ascii=False)
+            assert "15,080 MXN" in content and "indicador de prueba" in content
+            raw=[part for msg in p["input"] if isinstance(msg.get("content"),list) for part in msg["content"] if part.get("type") in ("input_image","input_file")]
+            if scenario=="attachments":
+                assert len(raw)==2
+                file_counts["original"]+=1
+            else: assert not raw
+            body="Fuentes recuperadas: captura.png e informe.pdf. Total 15,080 MXN."
         elif p.get("tools"):
+            assert "private_sources" not in json.dumps(p.get("input"))
             counts["search"]+=1
             if counts["search"]==1:
                 self.send_response(503);self.send_header("Content-Type","application/json");self.end_headers()
@@ -168,7 +200,41 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(download.ok and blob.startswith(b"%PDF-1.4"),"authenticated download yields valid PDF")
             check(blob.count(b"/Type /Page /Parent")==2 and b"1 0.92 0.28 rg" in blob,"actual document has 2 pages and yellow highlighting")
             check(counts["search"]==2,"existing research reused without paying for new searches")
+            # Private multimodal upload and persistent semantic recall after a fresh browser session.
+            scenario="attachments"
+            png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV1sAAAAASUVORK5CYII=")
+            pdfbytes=pathlib.Path("/tmp/straipy-test.pdf").read_bytes()
+            page.locator("#attachment-input").set_input_files([{"name":"captura.png","mimeType":"image/png","buffer":png},{"name":"informe.pdf","mimeType":"application/pdf","buffer":pdfbytes}])
+            check(page.locator("#attachments .attachment-chip").count()==2,"two attachment chips visible")
+            page.locator("#message").fill("¿Qué datos hay en ambos archivos?")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            check(any(x.get("type")=="done" for x in events),"multimodal chat completed")
+            page.get_by_text("Fuentes recuperadas: captura.png e informe.pdf. Total 15,080 MXN.",exact=False).first.wait_for(timeout=10000)
+            check(file_counts=={"extract":2,"reply":1,"original":1},"native image and PDF parts, private source selection")
+            history=context.request.get(url+"/chat.php").json()["messages"]
+            owned=next(m["attachments"] for m in reversed(history) if m.get("attachments"))
+            check(len(owned)==2,"attachments durably associated to original user turn")
+            byname={r["filename"]:r["id"] for r in owned}
+            check(context.request.get(url+"/attachment-download.php?id="+byname["captura.png"]).body()==png,"authenticated original download byte equality")
+            state=context.storage_state()
+            context.close();browser.close()
+            browser=p.chromium.launch()
+            context=browser.new_context(storage_state=state)
+            page=context.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(url+"/")
+            page.locator("a[href*='attachment-download.php']").first.wait_for(timeout=20000)
+            scenario="attachment_recall"
+            page.locator("#message").fill("¿Y cuál era el importe de lo que te envié?")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            check(any(x.get("type")=="done" for x in events),"contextual recall after browser closed")
+            check(file_counts=={"extract":2,"reply":2,"original":1},"cached analysis reused; no repeated multimodal read")
+            check(counts["search"]==2,"private sources never trigger public search in acceptance case")
             anon=browser.new_context()
+            check(anon.request.get(url+"/attachment-download.php?id="+byname["captura.png"]).status==401,"private attachment denied to unauthenticated visitor")
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
             anon.close();context.close();browser.close()
     except Exception:

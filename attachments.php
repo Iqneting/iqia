@@ -10,7 +10,7 @@ function iqia_attachment_schema(PDO $db): void {
       conversation_id BIGINT UNSIGNED NULL,message_id BIGINT UNSIGNED NULL,filename VARCHAR(190) NOT NULL,mime VARCHAR(140) NOT NULL,
       size_bytes INT UNSIGNED NOT NULL,sha256 CHAR(64) CHARACTER SET ascii NOT NULL,bytes MEDIUMBLOB NOT NULL,analysis MEDIUMTEXT NULL,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY ix_owner(company_id,user_id,conversation_id,created_at),
-      KEY ix_message(company_id,message_id), FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
+      KEY ix_message(company_id,message_id), KEY ix_hash(company_id,user_id,sha256), FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 function iqia_attachment_validate(string $name,string $bytes): array {
@@ -36,9 +36,10 @@ function iqia_attachment_validate(string $name,string $bytes): array {
         // Validate Office ZIP structure and reject encrypted or expansive archives. Never extract to disk.
         if(!class_exists('ZipArchive'))throw new DomainException('El servidor requiere la extensión ZIP para documentos Office.');
         $tmp=tempnam(sys_get_temp_dir(),'iqia-doc-');if($tmp===false)throw new RuntimeException('attachment_temp_unavailable');
-        $zip=new ZipArchive();
+        $zip=new ZipArchive();$opened=false;
         try{
             if(file_put_contents($tmp,$bytes)!==$size||$zip->open($tmp,ZipArchive::RDONLY)!==true)throw new DomainException('Documento Office inválido.');
+            $opened=true;
             $entry=match($ext){'docx'=>'word/document.xml','xlsx'=>'xl/workbook.xml','pptx'=>'ppt/presentation.xml'};
             if($zip->locateName('[Content_Types].xml')===false||$zip->locateName($entry)===false||$zip->numFiles>4000)throw new DomainException('Estructura Office inválida.');
             $total=0;
@@ -47,12 +48,13 @@ function iqia_attachment_validate(string $name,string $bytes): array {
                 if(!$st||($st['encryption_method']??0)!==0||str_contains($st['name'],'../')||str_starts_with($st['name'],'/')||str_contains(strtolower($st['name']),'vbaproject.bin'))throw new DomainException('Documento Office no admitido.');
                 $total+=(int)$st['size'];if($total>41943040)throw new DomainException('Documento Office demasiado expansivo.');
             }
-        }finally{if($zip->numFiles>0)$zip->close();@unlink($tmp);}
+        }finally{if($opened)$zip->close();@unlink($tmp);}
     }
     return ['filename'=>$name,'mime'=>$mime,'size_bytes'=>$size,'sha256'=>hash('sha256',$bytes)];
 }
 function iqia_attachment_upload(PDO $db,int $cid,int $uid,string $name,string $bytes): array {
     $meta=iqia_attachment_validate($name,$bytes);$id=bin2hex(random_bytes(16));
+    $q=$db->prepare('DELETE FROM iqia_attachments WHERE company_id=? AND user_id=? AND message_id IS NULL AND created_at<DATE_SUB(NOW(),INTERVAL 1 DAY)');$q->execute([$cid,$uid]);
     $q=$db->prepare("SELECT COUNT(*),COALESCE(SUM(size_bytes),0) FROM iqia_attachments WHERE company_id=? AND user_id=?");$q->execute([$cid,$uid]);$n=$q->fetch(PDO::FETCH_NUM);
     if((int)$n[0]>=1000||(int)$n[1]+strlen($bytes)>268435456)throw new DomainException('Espacio privado de documentos agotado; solicita administración de archivos.');
     $q=$db->prepare('INSERT INTO iqia_attachments(id,company_id,user_id,filename,mime,size_bytes,sha256,bytes) VALUES (?,?,?,?,?,?,?,?)');
@@ -66,7 +68,7 @@ function iqia_attachment_ids($ids): array {
 }
 function iqia_attachment_load(PDO $db,int $cid,int $uid,array $ids,?int $conv=null): array {
     $out=[];$total=0;
-    $q=$db->prepare('SELECT id,filename,mime,size_bytes,bytes,analysis,conversation_id,message_id FROM iqia_attachments WHERE id=? AND company_id=? AND user_id=?');
+    $q=$db->prepare('SELECT id,filename,mime,size_bytes,sha256,bytes,analysis,conversation_id,message_id FROM iqia_attachments WHERE id=? AND company_id=? AND user_id=?');
     foreach(iqia_attachment_ids($ids) as $id){
         $q->execute([$id,$cid,$uid]);$r=$q->fetch();
         if(!$r||($r['conversation_id']!==null&&$conv!==null&&(int)$r['conversation_id']!==$conv))throw new DomainException('Archivo no disponible en esta conversación.');
@@ -92,7 +94,10 @@ function iqia_attachment_part(array $r): array {
 }
 function iqia_attachment_analyze(PDO $db,int $cid,int $uid,string $key,string $model,array $r,?callable $provider=null): array {
     if(is_string($r['analysis'])&&trim($r['analysis'])!=='')return $r;
-    if(in_array($r['mime'],['text/plain','text/csv'],true)&&strlen($r['bytes'])<=24000){
+    $q=$db->prepare('SELECT analysis FROM iqia_attachments WHERE company_id=? AND user_id=? AND sha256=? AND mime=? AND analysis IS NOT NULL LIMIT 1');
+    $q->execute([$cid,$uid,$r['sha256'],$r['mime']]);$cached=$q->fetchColumn();
+    if(is_string($cached)&&trim($cached)!=='')$analysis=$cached;
+    elseif(in_array($r['mime'],['text/plain','text/csv'],true)&&strlen($r['bytes'])<=24000){
         $analysis=$r['bytes'];
     }else{
         $payload=['model'=>$model,'store'=>false,'reasoning'=>['effort'=>'medium'],'max_output_tokens'=>6500,
