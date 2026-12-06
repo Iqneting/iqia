@@ -79,7 +79,22 @@ class Mock(BaseHTTPRequestHandler):
             counts["answer"]+=1;body="Resultado integral de aceptación."
         else: body="[]"
         data=json.dumps({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
-        self.send_response(200);self.send_header("Content-Type","application/json");self.end_headers();self.wfile.write(data)
+        # Match the provider's streaming and non-streaming transport contracts.
+        if p.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type","text/event-stream")
+            self.end_headers()
+            for event in [
+                {"type":"response.output_text.delta","delta":body},
+                {"type":"response.completed","response":json.loads(data)}
+            ]:
+                self.wfile.write(("data: "+json.dumps(event)+"\n\n").encode())
+            self.wfile.flush()
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type","application/json")
+            self.end_headers()
+            self.wfile.write(data)
     def log_message(self,*args): pass
 def check(ok,label):
     if not ok: raise AssertionError(label)
