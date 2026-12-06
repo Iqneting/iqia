@@ -55,8 +55,30 @@ check(iqia_core_fallback_subject('Haz una investigación profunda',[])==='','mis
 check(str_contains(iqia_core_fallback_subject('Haz una investigación profunda',[['role'=>'user','content'=>'Busca información sobre Arte Taco']]),'Arte Taco'),'context retained in research fallback');
 check(!iqia_core_safe_subject('Busca información de mi contraseña secreta'),'private subject blocked');
 foreach(['coordinator','researcher','analyst','documentalist','verifier'] as $skill)check(strlen(iqia_skill($skill))>40,'versioned skill '.$skill);
-$fixture=static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['external'=>true,'subject'=>'Arte Taco, tacos de canasta, México','clarify'=>false])]]]]];
+$fixture=static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['external'=>true,'subject'=>'Arte Taco, tacos de canasta, México','clarify'=>false,'mode'=>'research','review'=>true])]]]]];
 $intent=iqia_core_plan('fixture','fixture','Haz una investigación profunda',[],iqia_route('Haz una investigación profunda',$c),$fixture);
 check($intent['external']&&str_contains($intent['subject'],'Arte Taco')&&!$intent['clarify'],'semantic coordination contract');
 $no=iqia_core_plan('fixture','fixture','Investiga Arte Taco sin internet',[],iqia_route('Investiga Arte Taco sin internet',$c),fn()=>throw new LogicException('must not call'));
 check(!$no['external'],'explicit no-web wins');
+
+$semanticFixture=static function(array $plan): callable {
+    return static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode($plan)]]]]];
+};
+$internal=$semanticFixture(['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'reasoning','review'=>true]);
+$base=iqia_route('Investiga las causas en los datos que ya te di',$c);
+$plan=iqia_core_plan('fixture','fixture','Investiga las causas en los datos que ya te di',[],$base,$internal);
+$resolved=iqia_core_apply_plan($base,$plan,$c);
+check(!$resolved['external']&&$resolved['tools']===[]&&$resolved['review'],'semantic internal objective overrides research keywords');
+$base=iqia_route('Redacta una propuesta considerando las condiciones del mercado de esta semana',$c);
+$external=$semanticFixture(['external'=>true,'subject'=>'Condiciones actuales del mercado mexicano','clarify'=>false,'mode'=>'research','review'=>true]);
+$plan=iqia_core_plan('fixture','fixture','Redacta una propuesta considerando las condiciones del mercado de esta semana',[],$base,$external);
+check(iqia_core_apply_plan($base,$plan,$c)['external'],'semantic tool choice can override editing route');
+$base=iqia_route('Esto ya no da para mas, tu que harias',$c);
+$decision=$semanticFixture(['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'decision','review'=>true]);
+$plan=iqia_core_plan('fixture','fixture','Esto ya no da para mas, tu que harias',$h,$base,$decision);
+check(iqia_core_apply_plan($base,$plan,$c)['decision'],'semantic decision without trigger phrase');
+$base=iqia_route('Investiga mi empresa',$c);
+$plan=iqia_core_plan('fixture','fixture','Investiga mi empresa',[],$base,static fn()=>['status'=>'incomplete']);
+check(!iqia_core_apply_plan($base,$plan,$c)['external'],'failed planner does not release raw query');
+$base=iqia_route('Investiga sin internet',$c);
+check(!iqia_core_apply_plan($base,['external'=>true,'subject'=>'Tema publico','mode'=>'research','review'=>true],$c)['external'],'permission guard overrides planner');
