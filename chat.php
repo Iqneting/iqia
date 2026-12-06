@@ -184,17 +184,6 @@ if($method==='POST'&&$status===200&&!empty($out['saved'])&&$db instanceof PDO&&(
         ignore_user_abort(true);$finish();iqia_background_after_response($db,$cid,$uid,$id,$kind,$key,$model);exit;
     }
 }
-if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&!isset($out['pdf_job'])&&$finish&&$db instanceof PDO&&iqia_budget_learning($cid)){
-    // Response is sent before extraction; do not claim learning is already complete.
-    $out['learning_pending']=true;
-    if($stream)iqia_emit(['type'=>'done']+$out);
-    else{http_response_code(200);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);}
-    ignore_user_abort(true);
-    $finish();
-    @set_time_limit(85);
-    try{iqia_learning_process($db,$cid,$uid,$key,$model,2);}
-    catch(Throwable $e){error_log('IQIA detached learning: '.get_class($e).' / '.$e->getCode());}
-    exit;
-}
+// Paid learning is scheduled separately after explicit owner authorization.
 if($stream){iqia_emit(['type'=>isset($out['error'])?'error':'done']+$out);exit;}
 iqia_json($out,$status);

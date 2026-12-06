@@ -48,6 +48,8 @@ function iqia_response_terminal_error(Throwable $e): bool {
 }
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $purpose=$payload['text']['format']['name']??(!empty($payload['tools'])?'web_research':'response');
+    // Existing research rounds use 2–3 searches; bound any other built-in tool route too.
+    if(!empty($payload['tools']))$payload['max_tool_calls']=min(3,max(1,(int)($payload['max_tool_calls']??3)));
     $ticket=iqia_budget_begin($key,$purpose,(string)($payload['model']??'unknown'));
     try{$r=iqia_response_transport($key,$payload,$emit,$timeout);}
     catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}

@@ -57,7 +57,7 @@ function iqia_pdf_image_generate(string $key,string $title): string {
     curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>125,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]);
     $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$errno=curl_errno($ch);curl_close($ch);
     if($raw===false)throw new RuntimeException('response_transport_'.$errno);
-    if($http<200||$http>=300)throw new RuntimeException('response_http_'.$http.':'.iqia_response_error_code((string)$raw));
+    if($http<200||$http>=300){$code=iqia_response_error_code((string)$raw);throw new RuntimeException('response_http_'.$http.($code!==''?':'.$code:''));}
     $r=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$b64=$r['data'][0]['b64_json']??null;if(!is_string($b64))throw new RuntimeException('pdf_image_invalid');iqia_pdf_jpeg($b64);
     }catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}
     iqia_budget_finish($ticket,$r);return $b64;

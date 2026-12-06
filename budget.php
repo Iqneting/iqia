@@ -26,12 +26,19 @@ function iqia_budget_lock(PDO $db,int $cid): string {
 function iqia_budget_unlock(PDO $db,string $lock): void {
     $q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
 }
+function iqia_budget_check(PDO $db,int $cid): void {
+    $p=iqia_budget_policy($db,$cid);$c=iqia_budget_counts($db,$cid);
+    if((int)$p['quota_paused'])throw new RuntimeException('budget_quota_paused');
+    if((int)$c['daily_calls']>=(int)$p['daily_calls']||(int)$c['monthly_calls']>=(int)$p['monthly_calls'])throw new RuntimeException('budget_limit');
+}
+function iqia_budget_breakdown(PDO $db,int $cid): array {
+    $q=$db->prepare("SELECT purpose,model,COUNT(*) calls,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens FROM iqia_budget_ledger WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_DATE(),'%Y-%m-01') GROUP BY purpose,model ORDER BY calls DESC,purpose");
+    $q->execute([$cid]);return $q->fetchAll();
+}
 function iqia_budget_reserve(PDO $db,int $cid,string $purpose,string $model): int {
     iqia_budget_schema($db);$lock=iqia_budget_lock($db,$cid);
     try{
-        $p=iqia_budget_policy($db,$cid);$c=iqia_budget_counts($db,$cid);
-        if((int)$p['quota_paused'])throw new RuntimeException('budget_quota_paused');
-        if((int)$c['daily_calls']>=(int)$p['daily_calls']||(int)$c['monthly_calls']>=(int)$p['monthly_calls'])throw new RuntimeException('budget_limit');
+        iqia_budget_check($db,$cid);
         $q=$db->prepare('INSERT INTO iqia_budget_ledger(company_id,purpose,model,created_at) VALUES (?,?,?,UTC_TIMESTAMP())');$q->execute([$cid,substr($purpose,0,40),substr($model,0,100)]);return (int)$db->lastInsertId();
     }finally{iqia_budget_unlock($db,$lock);}
 }

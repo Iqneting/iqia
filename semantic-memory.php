@@ -12,7 +12,7 @@ function iqia_embed_batch(string $key,array $texts): array {
     $ch=curl_init('https://api.openai.com/v1/embeddings');
     curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>12,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode(['model'=>'text-embedding-3-small','dimensions'=>512,'input'=>array_values($texts),'encoding_format'=>'float'],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]);
     $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
-    if($raw===false||$http!==200)throw new RuntimeException('response_http_'.$http.':'.iqia_response_error_code((string)$raw));
+    if($raw===false||$http!==200){$code=iqia_response_error_code((string)$raw);throw new RuntimeException('response_http_'.$http.($code!==''?':'.$code:''));}
     $r=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$vectors=[];
     foreach($r['data']??[] as $item){
         $i=$item['index']??null;$v=$item['embedding']??null;

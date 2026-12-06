@@ -22,7 +22,7 @@ try{
     if(!is_array($v))task_json(['error'=>'Solicitud inválida.'],400);
     $action=$v['action']??'';$id=(int)($v['id']??0);
     if($action==='cancel')task_json(['ok'=>iqia_task_cancel($db,$cid,$uid,$id)]);
-    if($action==='retry'){if(!iqia_task_retry($db,$cid,$uid,$id))task_json(['error'=>'No se pudo reintentar la tarea.'],409);$action='kick';}
+    if($action==='retry'){try{iqia_budget_check($db,$cid);}catch(Throwable $e){if(iqia_budget_error($e))task_json(['error'=>iqia_response_diagnostic($e)],409);throw $e;}if(!iqia_task_retry($db,$cid,$uid,$id))task_json(['error'=>'No se pudo reintentar la tarea.'],409);$action='kick';}
     $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';$model=$config['openai_model']??'gpt-6.2-astra';
     if(!is_string($key)||$key===''){
         if(in_array($action,['kick','step'],true)&&$id>0){if(!iqia_task_get($db,$cid,$uid,$id))task_json(['error'=>'Tarea no disponible.'],404);iqia_background_configuration_failure($db,$cid,$uid,$id,'task');task_json(['task'=>iqia_task_get($db,$cid,$uid,$id),'background'=>iqia_background_job_health($db,$cid,$uid,$id,'task')]);}

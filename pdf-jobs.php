@@ -73,6 +73,7 @@ function iqia_pdf_job_history(PDO $db,int $cid,int $uid,array $messages): array 
     return $messages;
 }
 function iqia_pdf_job_error(Throwable $e): string {
+    if(iqia_budget_error($e))return iqia_response_diagnostic($e);
     if($e instanceof DomainException)return $e->getMessage();
     if($e->getMessage()==='response_transport_28')return 'El proveedor tardó demasiado en responder. Tu avance está guardado.';
     if(str_starts_with($e->getMessage(),'response_'))return iqia_response_diagnostic($e);

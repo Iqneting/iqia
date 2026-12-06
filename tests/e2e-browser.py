@@ -9,11 +9,16 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 assert os.environ.get("IQIA_TEST_DSN")=="mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4"
 assert os.environ.get("IQIA_TEST_USER")=="iqia_test"
 counts={"route":0,"search":0,"assess":0,"answer":0}
+quota=False
 class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         name=p.get("text",{}).get("format",{}).get("name","")
         annotations=[]
+        if quota:
+            counts["route"]+=1
+            self.send_response(429);self.send_header("Content-Type","application/json");self.end_headers()
+            self.wfile.write(b'{"error":{"code":"insufficient_quota"}}');return
         if name=="research_intent":
             counts["route"]+=1
             body=json.dumps({"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True})
@@ -105,6 +110,28 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(job["status"]=="completed" and job["sources_count"]==1,"same result and citation restored after reload")
             check(not errors,"reopened UI without JS error")
             check(counts["search"]==2,"reload does not duplicate search")
+            # Maintenance must not spend when learning is not opted in.
+            before=counts.copy()
+            m=subprocess.run(["php",str(site/"scheduler.php"),"--maintenance-only"],capture_output=True,text=True,timeout=30)
+            check(m.returncode==0 and counts==before,"idle maintenance spends nothing")
+            page.goto(url+"/settings.php")
+            check("5 / 40" in page.locator("main").inner_text(),"ledger counts route, failed attempt, search, assessment, synthesis")
+            quota=True
+            page.goto(url+"/")
+            page.locator("#message").fill("Investiga un segundo mercado público.")
+            page.locator("#message").press("Enter")
+            page.get_by_text("insufficient_quota",exact=False).wait_for(timeout=20000)
+            check(counts["route"]==2,"quota denial reached provider once")
+            page.locator("#message").fill("Investiga un tercer mercado público.")
+            page.locator("#message").press("Enter")
+            page.get_by_text("Cuota del proveedor pausada",exact=False).wait_for(timeout=20000)
+            check(counts["route"]==2,"quota latch prevents any second paid attempt")
+            page.goto(url+"/settings.php")
+            page.locator("input[name=resume_quota]").check()
+            page.get_by_role("button",name="Guardar control de consumo").click()
+            page.get_by_text("Control guardado.",exact=True).wait_for(timeout=15000)
+            check(page.locator("input[name=resume_quota]").count()==0,"owner can resume without replacing API key")
+            quota=False
             anon=browser.new_context()
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
             anon.close();context.close();browser.close()

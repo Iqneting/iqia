@@ -87,3 +87,21 @@ ensure(iqia_task_get($db,1,11,$missing)['status']==='queued','missing config can
 iqia_background_configuration_failure($db2,1,11,$missing,'task');
 ensure(iqia_task_get($db,1,11,$missing)['status']==='failed','missing config becomes visible failure not endless queue');
 ensure(iqia_task_retry($db,1,11,$missing),'configuration failure retains retry path');
+
+require_once __DIR__.'/../budget.php';
+ensure(!iqia_budget_policy($db,1)['auto_learning'],'paid learning off by default');
+iqia_budget_save($db,1,10,10,false);
+for($i=0;$i<10;$i++){
+    $ticket=iqia_budget_reserve($i%2?$db:$db2,1,'fixture','fixture');
+    if($i===0)iqia_budget_finish([$db,1,$ticket],['usage'=>['input_tokens'=>111,'output_tokens'=>222],'output'=>[['type'=>'web_search_call']]]);
+}
+try{iqia_budget_reserve($db3,1,'fixture','fixture');throw new LogicException('limit not enforced');}catch(RuntimeException $e){ensure($e->getMessage()==='budget_limit','independent connections share atomic limit including unfinished attempts');}
+$c=iqia_budget_counts($db2,1);
+ensure((int)$c['daily_calls']===10&&(int)$c['input_tokens']===111&&(int)$c['output_tokens']===222&&(int)$c['web_calls']===1&&(int)$c['unknown_calls']===9,'reported usage and uncertain attempts accounted separately');
+$other=iqia_budget_reserve($db3,2,'fixture','fixture');
+iqia_budget_finish([$db3,2,$other],null,new RuntimeException('response_http_429:insufficient_quota'));
+try{iqia_budget_reserve($db4,2,'fixture','fixture');throw new LogicException('quota latch not enforced');}catch(RuntimeException $e){ensure($e->getMessage()==='budget_quota_paused','quota rejection blocks subsequent requests across connections');}
+ensure(!iqia_budget_policy($db,1)['quota_paused'],'quota pause isolated by company');
+iqia_budget_save($db4,2,20,100,false,true);
+ensure(iqia_budget_reserve($db3,2,'fixture','fixture')>0,'owner resume unblocks quota without erasing ledger');
+ensure((int)iqia_budget_counts($db3,2)['monthly_calls']===2,'resume preserves past attempts');
