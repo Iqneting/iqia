@@ -15,25 +15,26 @@ try{
     $errors=0;$start=microtime(true);
     try{
         $db->exec("INSERT INTO iqia_worker_health(id,last_started) VALUES (1,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE last_started=UTC_TIMESTAMP()");
-        // Durable research and document requests share the same bounded worker.
-        $q=$db->query("SELECT id,company_id,user_id FROM iqia_pdf_jobs WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 5");
-        foreach($q->fetchAll() as $j){
-            try{$cid=(int)$j['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
-                $r=iqia_background_run($db,$cid,(int)$j['user_id'],(int)$j['id'],'pdf',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',170);
-                if(($r['status']??'')==='failed')$errors++;
-                if(empty($r['busy']))break;
-            }catch(Throwable $e){$errors++;error_log('Straipy scheduler PDF: '.get_class($e));}
-        }
-        // One bounded step of each kind, prioritizing oldest work and avoiding unbounded runs.
-        $q=$db->query("SELECT id,company_id,user_id FROM iqia_tasks WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 10");
-        foreach($q->fetchAll() as $t){
+        // One shared FIFO across research, documents and tasks; do not starve tasks behind long searches.
+        $q=$db->query("SELECT kind,id,company_id,user_id FROM (
+            SELECT 'pdf' kind,id,company_id,user_id,updated_at FROM iqia_pdf_jobs WHERE status IN ('queued','running')
+            UNION ALL
+            SELECT 'task' kind,id,company_id,user_id,updated_at FROM iqia_tasks WHERE status IN ('queued','running')
+        ) pending ORDER BY updated_at,id,kind LIMIT 20");
+        $hadWork=false;
+        foreach($q->fetchAll() as $job){
+            $hadWork=true;
             if(microtime(true)-$start>=85)break;
-            try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
-                $r=iqia_background_run($db,$cid,(int)$t['user_id'],(int)$t['id'],'task',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',65);
-                if(!empty($r['error_message']))$errors++;
-                if(empty($r['busy']))break;
-            }catch(Throwable $e){$errors++;error_log('IQIA scheduler task: '.get_class($e));}
+            try{
+                $cid=(int)$job['company_id'];$config=iqia_ai_config($cid);
+                if(empty($config['openai_api_key']))continue;
+                $r=iqia_background_run($db,$cid,(int)$job['user_id'],(int)$job['id'],$job['kind'],$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',65);
+                if(($r['status']??'')==='failed')$errors++;
+                if(!empty($r['capacity_wait']))break;
+            }catch(Throwable $e){$errors++;error_log('Straipy scheduler work: '.get_class($e));}
         }
+        // Customer jobs take precedence over background maintenance.
+        if(!$hadWork){
         $q=$db->query("SELECT c.company_id,c.user_id,MIN(m.id) oldest FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.role='user' AND m.id>COALESCE(p.last_message_id,0) GROUP BY c.company_id,c.user_id ORDER BY oldest LIMIT 10");
         foreach($q->fetchAll() as $t){
             if(microtime(true)-$start>=85)break;
@@ -62,6 +63,7 @@ try{
                     }
                 }
             }catch(Throwable $e){$errors++;error_log('IQIA scheduler evaluation: '.get_class($e));}
+        }
         }
     }finally{
         $q=$db->prepare('UPDATE iqia_worker_health SET last_finished=UTC_TIMESTAMP(),last_errors=? WHERE id=1');$q->execute([$errors]);

@@ -43,6 +43,18 @@ function iqia_background_job_health(PDO $db,int $cid,int $uid,int $id,string $ki
     $h['job_worker_active']=(int)$q->fetchColumn()===0;
     return $h;
 }
+/** Limit simultaneous long workers on shared hosting; DB connection loss releases slots. */
+function iqia_background_slot(PDO $db): ?string {
+    $q=$db->prepare('SELECT GET_LOCK(?,0)');
+    for($i=1;$i<=3;$i++){
+        $slot='iqia_bg_slot_v1_'.$i;$q->execute([$slot]);
+        if((int)$q->fetchColumn()===1)return $slot;
+    }
+    return null;
+}
+function iqia_background_release(PDO $db,string $lock): void {
+    $q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
+}
 function iqia_background_run(PDO $db,int $cid,int $uid,int $id,string $kind,string $key,string $model='gpt-6.2-astra',int $seconds=240): array {
     if(!in_array($kind,['pdf','task'],true))throw new LogicException('background_kind');
     $step=$kind==='pdf'
@@ -51,8 +63,15 @@ function iqia_background_run(PDO $db,int $cid,int $uid,int $id,string $kind,stri
     $lock=iqia_background_lock($cid,$uid,$id,$kind);
     $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
     if((int)$q->fetchColumn()!==1)return ['status'=>'running','busy'=>true];
-    try{return iqia_background_drain($step,12,$seconds);}
-    finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+    $slot=null;
+    try{
+        $slot=iqia_background_slot($db);
+        if($slot===null)return ['status'=>'queued','busy'=>true,'capacity_wait'=>true];
+        return iqia_background_drain($step,12,$seconds);
+    }finally{
+        try{if($slot!==null)iqia_background_release($db,$slot);}
+        finally{iqia_background_release($db,$lock);}
+    }
 }
 /** Only after authorization, HTTP response finalization and release of session/chat locks. */
 function iqia_background_after_response(PDO $db,int $cid,int $uid,int $id,string $kind,string $key,string $model='gpt-6.2-astra'): void {

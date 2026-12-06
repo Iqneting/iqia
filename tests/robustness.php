@@ -54,3 +54,21 @@ ensure($r['stage']==='execute'&&$called===1,'interrupted task resumes persisted 
 for($i=0;$i<2;$i++)$r=iqia_task_step($db2,1,11,$id,'fixture','fixture',$provider);
 ensure($r['status']==='completed'&&$called===3,'checkpointed task completed through new connection');
 echo "All robustness checks passed.\n";
+
+require_once __DIR__.'/../background-worker.php';
+$db3=$connect();$db4=$connect();
+$s1=iqia_background_slot($db);$s2=iqia_background_slot($db2);$s3=iqia_background_slot($db3);
+ensure(is_string($s1)&&is_string($s2)&&is_string($s3)&&count(array_unique([$s1,$s2,$s3]))===3,'three independent workers acquire distinct capacity slots');
+try{
+    ensure(iqia_background_slot($db4)===null,'fourth worker waits without calling provider');
+    $r=iqia_background_run($db4,1,11,$id,'task','fixture','fixture');
+    ensure(!empty($r['capacity_wait']),'saturated pool preserves queued work');
+    ensure(!iqia_background_job_health($db4,1,11,$id,'task')['job_worker_active'],'capacity rejection releases job ownership');
+    iqia_background_release($db3,$s3);$s3=null;
+    $s4=iqia_background_slot($db4);
+    ensure(is_string($s4),'released slot is immediately reusable');
+    iqia_background_release($db4,$s4);
+}finally{
+    if($s3!==null)iqia_background_release($db3,$s3);
+    iqia_background_release($db2,$s2);iqia_background_release($db,$s1);
+}
