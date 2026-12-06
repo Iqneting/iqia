@@ -38,7 +38,10 @@ function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
     if($out['output']==='text'&&$r['status']==='completed'){
         $q=$db->prepare("SELECT content FROM iqia_messages WHERE company_id=? AND id=? AND role='assistant'");$q->execute([$cid,$r['message_id']]);$out['result_text']=(string)$q->fetchColumn();
     }
-    if($r['artifact_id'])$out['artifact']=iqia_pdf_public(['id'=>$r['artifact_id'],'title'=>$r['title'],'page_count'=>$r['page_count']]);
+    if($r['artifact_id']){
+        $out['artifact']=iqia_pdf_public(['id'=>$r['artifact_id'],'title'=>$r['title'],'page_count'=>$r['page_count']]);
+        $out['artifact']['notice']=$spec['image_notice']??'';
+    }
     return $out;
 }
 function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,string $requestKey,array $payload,array $spec,bool $research): array {
@@ -120,7 +123,7 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 }
                 if(!empty($spec['image_requested'])&&!isset($e['image_done'])){
                     // Optional illustration has an independent checkpoint. Never repeat a paid image automatically.
-                    try{$make=$imageProvider??'iqia_pdf_image_generate';$e['image']=$make($key,$e['plan']['title']);iqia_pdf_jpeg($e['image']);}
+                    try{$make=$imageProvider??'iqia_pdf_image_generate';$e['image']=$make($key,$e['plan']['title']);iqia_pdf_jpeg($e['image']);iqia_pdf_render($e['plan'],$e['sources']??[],(bool)$spec['landscape'],$e['image']);}
                     catch(Throwable $imageError){unset($e['image']);$e['image_notice']='Ilustración no disponible; se conserva el informe.';error_log('Straipy image: '.get_class($imageError));}
                     $e['image_done']=true;
                     $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");$q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);
@@ -137,7 +140,8 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 foreach($args as $i=>$v)$q->bindValue($i+1,$v,is_int($v)?PDO::PARAM_INT:PDO::PARAM_STR);
                 $q->bindValue(8,$f['pdf'],PDO::PARAM_LOB);$q->execute();$aid=(int)$db->lastInsertId();
                 $q=$db->prepare("UPDATE iqia_messages SET content=? WHERE company_id=? AND id=? AND role='assistant'");$q->execute(['PDF listo: '.$f['title'].'.'.($imageNotice!==''?' '.$imageNotice:''),$cid,$j['message_id']]);
-                $q=$db->prepare("UPDATE iqia_pdf_jobs SET artifact_id=?,stage='done',status='completed',error_message=NULL,payload_json='{}',evidence_json=NULL WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");$q->execute([$aid,$id,$cid,$uid]);$db->commit();
+                if($imageNotice!=='')$spec['image_notice']=$imageNotice;
+                $q=$db->prepare("UPDATE iqia_pdf_jobs SET artifact_id=?,spec_json=?,stage='done',status='completed',error_message=NULL,payload_json='{}',evidence_json=NULL WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");$q->execute([$aid,json_encode($spec,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);$db->commit();
             }else throw new RuntimeException('pdf_invalid_stage');
         }catch(Throwable $e){
             if($db->inTransaction())$db->rollBack();

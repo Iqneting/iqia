@@ -16,3 +16,6 @@ Investigación pública explícita, con o sin PDF, comparte la cola persistente.
 
 ## 0.3.21
 Corrige escape de JSON path en SQL de 0.3.20 (fallo de sintaxis). Motor visual opcional: cuatro paletas, gráficas de barras vectoriales con unidad y clasificación de evidencia, y una ilustración conceptual JPEG de portada si se solicita. Se usa Images API con gpt-image-2, una llamada por documento, sin repetirla automáticamente; si falla se entrega informe con aviso explícito. No sustituye fotografías reales por imágenes sintéticas. La etapa de ilustración tiene checkpoint independiente. No se inventan gráficas sin datos comparables; la clasificación de evidencia del modelo no es una auditoría de cifras. Las pruebas utilizan una imagen JPEG de prueba y proveedor simulado, no consumen saldo real. Se requiere acceso a modelo de imágenes en proyecto del usuario para producción.
+
+## 0.3.22
+Corrige una línea de shell mal formada en la prueba de PDF premium. Preflight de portada con imagen antes de confirmar la etapa visual; si no cabe, entrega el PDF sin imagen y con aviso explícito en el documento y en la tarjeta, sin regenerar la ilustración.

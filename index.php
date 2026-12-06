@@ -110,7 +110,7 @@ async function learn(){
 }
 function append(role,content,artifact=null,job=null){
   const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
-  if(role==='user')el.textContent=content;else {renderAnswer(el,content);if(artifact)addPdfCard(el,artifact);else if(job)watchPdf(el,job);else if(content)addDocumentButton(el,content);}
+  if(role==='user')el.textContent=content;else {renderAnswer(el,content);if(artifact)addPdfCard(el,job?.artifact||artifact);else if(job)watchPdf(el,job);else if(content)addDocumentButton(el,content);}
   thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
 }
 function renderAnswer(el,content){
@@ -135,7 +135,7 @@ function addPdfCard(el,artifact){
  const card=workNode('div','work-card work-complete');
  card.append(workHeader('Documento terminado','Archivo guardado y listo para descargar',true));
  const file=workNode('div','work-file'),info=workNode('div','work-file-info');info.append(workNode('div','work-file-title',artifact.title),workNode('div','work-meta','PDF · '+artifact.pages+(artifact.pages===1?' página':' páginas')));file.append(workNode('div','work-file-icon','PDF'),info);
- const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);el.append(card);
+ const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);if(artifact.notice)card.append(workNode('div','work-warning',artifact.notice));el.append(card);
 }
 const pdfWatchers=new Map();
 async function pdfCall(id,action=null){

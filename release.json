@@ -1,6 +1,6 @@
 {
-  "version": "0.3.21",
-  "release": "straipy-visual-pdf-engine",
+  "version": "0.3.22",
+  "release": "straipy-premium-pdf-preflight",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -61,7 +61,9 @@
     "vector-data-charts",
     "optional-ai-cover-illustration",
     "image-checkpoint",
-    "research-syntax-regression-fix"
+    "research-syntax-regression-fix",
+    "illustration-layout-preflight",
+    "visible-illustration-fallback"
   ],
   "date": "2026-12-06"
 }
