@@ -52,7 +52,7 @@ echo "All MariaDB task integration checks passed.\n";
 $id5=iqia_task_create($db,1,11,'Me proponen una alianza con un negocio público. Resuelve si conviene.','00000000000000000000000000000005',[['role'=>'user','content'=>'Dato privado interno de prueba']]);
 $steps=[];$p5=static function($k,$p,$stage)use(&$steps){
     $steps[]=$stage;$a=[];
-    if($stage==='route')$body=json_encode(['external'=>true,'subject'=>'Negocio público de prueba México','clarify'=>false,'mode'=>'decision','review'=>true]);
+    if($stage==='route')$body=json_encode(['external'=>true,'subject'=>'Negocio público de prueba México','clarify'=>false,'mode'=>'decision','review'=>true,'execution_profile'=>'deep']);
     elseif($stage==='research'){checkTask(!str_contains(json_encode($p),'Dato privado interno de prueba'),'task research omits private context');$body='Evidencia pública';$a=[['type'=>'url_citation','url'=>'https://example.org/public','title'=>'Fuente pública']];}
     elseif($stage==='assess'){$body=json_encode(['decision'=>'blocked','next_subject'=>'','limitations'=>'Identidad no confirmada']);}
     else{$body=$stage==='plan'?'Plan adaptativo':($stage==='execute'?'Borrador con evidencia':'Resultado revisado');if($stage==='execute')checkTask(!isset($p['tools'])&&str_contains($p['input'],'Evidencia pública'),'task synthesis uses saved evidence without another search');}
@@ -83,3 +83,14 @@ checkTask($t['stage']==='execute'&&$t['status']==='queued','adaptive read-only t
 $db->prepare("UPDATE iqia_tasks SET status='running',attempts=2 WHERE id=?")->execute([$id7]);
 $t=iqia_task_step($db,1,11,$id7,'fixture','fixture',fn()=>throw new LogicException('no third charge'));
 checkTask($t['status']==='failed'&&$t['plan']==='Plan recuperado','repeated crash pauses with checkpoint intact');
+
+$id8=iqia_task_create($db,1,11,'Localiza el domicilio público de prueba','00000000000000000000000000000008');
+$steps=[];$target=static function($k,$p,$stage)use(&$steps){
+    $steps[]=$stage;$a=[];
+    if($stage==='route')$body=json_encode(['external'=>true,'subject'=>'Domicilio de comercio de prueba México','clarify'=>false,'mode'=>'quick','review'=>false,'execution_profile'=>'lookup']);
+    elseif($stage==='research'){$body='Domicilio comprobado';$a=[['type'=>'url_citation','url'=>'https://example.org/address','title'=>'Domicilio']];}
+    else $body=$stage==='plan'?'Plan':($stage==='execute'?'Domicilio con evidencia':'Resultado revisado');
+    return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$body,'annotations'=>$a]]]]];
+};
+for($i=0;$i<5;$i++)$t=iqia_task_step($db,1,11,$id8,'fixture','fixture',$target);
+checkTask($steps===['plan','route','research','execute','review']&&$t['status']==='completed','task public lookup avoids redundant assessment');
