@@ -121,8 +121,10 @@ function renderAnswer(el,content){
 function addDocumentButton(el,content){
  const btn=document.createElement('button');btn.type='button';btn.className='doc-action';btn.textContent='Editar como documento';btn.addEventListener('click',()=>{sessionStorage.setItem('iqia-document-draft',content);location.href='documents.php';});el.append(document.createElement('br'),btn);
 }
+let retryText='',retryKey='';
+function requestKey(text){if(retryText===text&&retryKey)return retryKey;retryText=text;retryKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');return retryKey;}
 async function streamAnswer(text,onEvent){
- const r=await fetch('chat.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text,stream:true})});
+ const r=await fetch('chat.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text,stream:true,request_key:requestKey(text)})});
  if(r.status===401){location.href='login.php';throw new Error('Inicia sesión nuevamente.');}
  if(!r.ok||!r.headers.get('content-type')?.includes('application/x-ndjson')){const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'Error de conexión');return d;}
  const reader=r.body.getReader(),decoder=new TextDecoder();let buf='',final=null;
@@ -142,7 +144,7 @@ async function load(){
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const text=message.value.trim();if(!text||pending||send.disabled)return;
- pending=true;send.disabled=true;message.readOnly=true;notice.classList.remove('error');notice.textContent='IQIA está razonando…';
+ pending=true;send.disabled=true;message.readOnly=true;notice.classList.remove('error');notice.textContent='Straipy está razonando…';
  const sent=append('user',text),started=Date.now();message.value='';thinkingTime.textContent='Preparando tu respuesta';thinking.hidden=false;
  let stage='Preparando tu respuesta',draft='',bubble=null;
  const timer=setInterval(()=>{const elapsed=Math.floor((Date.now()-started)/1000);thinkingTime.textContent=stage+' · '+elapsed+' s';notice.textContent=stage+' · '+elapsed+' s';},1000);
@@ -151,7 +153,7 @@ form.addEventListener('submit',async e=>{
    if(d.type==='stage'){stage=d.text;thinkingTime.textContent=stage;if(d.text.includes('recuperando el borrador')&&bubble){bubble.textContent='Recuperando el borrador…';draft='';}}
    if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;bubble.textContent=draft;thread.scrollTop=thread.scrollHeight;stage='Redactando respuesta';}
   });
-  if(!bubble)bubble=append('assistant','');renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);
+  if(!bubble)bubble=append('assistant','');renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
   notice.textContent='Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=text;showError(e);}
  finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;message.focus();}

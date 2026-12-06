@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/cognition.php';
 
 function iqia_learning_schema(PDO $db): void {
     $db->exec("CREATE TABLE IF NOT EXISTS iqia_learning_facts (
@@ -28,6 +29,21 @@ function iqia_learning_context(PDO $db,int $cid,int $uid): array {
       AND n.fact_key=f.fact_key AND n.source_message_id>f.source_message_id)
       ORDER BY f.source_message_id DESC LIMIT 60");
     $q->execute([$cid,$uid]);return $q->fetchAll();
+}
+function iqia_learning_relevant(PDO $db,int $cid,int $uid,string $query,int $limit=30): array {
+    $recent=iqia_learning_context($db,$cid,$uid);
+    $terms=iqia_retrieval_terms($query);$matched=[];
+    if($terms){
+        $where=implode(' OR ',array_fill(0,count($terms),"(f.fact LIKE ? OR f.fact_key LIKE ? OR f.evidence LIKE ?)"));
+        $q=$db->prepare("SELECT f.fact_key,f.category,f.fact,f.state,f.source_message_id FROM iqia_learning_facts f WHERE f.company_id=? AND f.user_id=? AND NOT EXISTS (SELECT 1 FROM iqia_learning_facts n WHERE n.company_id=f.company_id AND n.user_id=f.user_id AND n.fact_key=f.fact_key AND n.source_message_id>f.source_message_id) AND (".$where.") ORDER BY f.source_message_id DESC LIMIT 80");
+        $args=[$cid,$uid];foreach($terms as $term)array_push($args,'%'.$term.'%','%'.$term.'%','%'.$term.'%');$q->execute($args);$matched=$q->fetchAll();
+        usort($matched,static function($a,$b)use($terms){
+            $score=static function($r)use($terms){$s=0;$v=$r['fact_key'].' '.$r['fact'];foreach($terms as $term)if(stripos($v,$term)!==false)$s++;return $s;};
+            return ($score($b)<=>$score($a))?:((int)$b['source_message_id']<=>(int)$a['source_message_id']);
+        });
+    }
+    $all=[];foreach(array_merge($matched,array_slice($recent,0,12)) as $r)if(!isset($all[$r['fact_key']]))$all[$r['fact_key']]=$r;
+    return iqia_context_rows(array_values($all),16000,max(12,min(60,$limit)));
 }
 function iqia_learning_safe(string $s): bool {
     return !preg_match('/(?:sk-[a-z0-9_-]{16,}|-----BEGIN .*PRIVATE KEY-----|\b(?:contrase(?:ñ|n)a|password|api[\s_-]*key|token de acceso|clave secreta|tarjeta bancaria|número de tarjeta|diagnóstico|enfermedad|religión|orientación sexual|domicilio particular)\b)/iu',$s);
@@ -64,7 +80,10 @@ function iqia_learning_run(PDO $db,int $cid,int $uid,string $key,string $model,?
         if(strlen($s)>5000||!iqia_learning_safe($s))continue;
         $sources[$id]=$s;$safe[]=['id'=>$id,'content'=>$s];
     }
-    $known=iqia_learning_context($db,$cid,$uid);
+    $recent=iqia_learning_context($db,$cid,$uid);
+    $relevant=iqia_learning_relevant($db,$cid,$uid,implode("\n",array_column($safe,'content')),60);
+    $known=array_values(array_column(array_merge($recent,$relevant),null,'fact_key'));
+    $known=iqia_context_rows($known,40000,100);
     $facts=$safe?($extractor??'iqia_learning_extract')($key,$model,$safe,$known):[];
     if(!is_array($facts))throw new RuntimeException('learning_invalid');
     // Stable ordering ensures that later corrections and retractions win.
@@ -82,6 +101,11 @@ function iqia_learning_run(PDO $db,int $cid,int $uid,string $key,string $model,?
             if($f['evidence']===''||strlen($f['evidence'])>1500||strpos($sources[$id],$f['evidence'])===false||strlen($f['fact'])>1500||!iqia_learning_safe($f['fact']))continue;
             if($f['state']==='active'&&trim($f['fact'])==='')continue;
             $prior=$knownByKey[$f['key']]??null;
+            // The authoritative newest version may be older than the extraction prompt's budget.
+            if(!$prior){
+                $previous=$db->prepare('SELECT state,fact,source_message_id FROM iqia_learning_facts WHERE company_id=? AND user_id=? AND fact_key=? ORDER BY source_message_id DESC LIMIT 1');
+                $previous->execute([$cid,$uid,$f['key']]);$prior=$previous->fetch()?:null;
+            }
             if($f['state']==='retracted'&&!$prior)continue;
             if($prior&&($prior['state']??'')===$f['state']&&($prior['fact']??'')===$f['fact'])continue;
             if($prior&&(int)($prior['source_message_id']??0)>=$id)continue;

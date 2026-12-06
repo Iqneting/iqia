@@ -10,6 +10,7 @@ require_once __DIR__.'/learning.php';
 require_once __DIR__.'/response-engine.php';
 require_once __DIR__.'/decision-engine.php';
 require_once __DIR__.'/initiative.php';
+require_once __DIR__.'/task-engine.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
 function iqia_json(array $data,int $code=200): void {
@@ -48,34 +49,50 @@ try {
         if($stream){iqia_stream_start();iqia_emit(['type'=>'stage','text'=>'Recuperando el contexto']);}
         @set_time_limit(165);
         $model=$config['openai_model']??'gpt-6.2-astra';
-        $knowledge=[];
         $started=microtime(true);
-        try {$knowledge=iqia_learning_context($db,$cid,$uid);}
-        catch(Throwable $e){error_log('IQIA learning context: '.get_class($e).' / '.$e->getCode());}
-        iqia_memory_backfill($db,$cid,$uid);
-        $memories=iqia_memory_context($db,$cid,$uid);
+        $knowledge=[];$memories=[];
         $q=$db->prepare('SELECT id FROM iqia_conversations WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$conv=(int)$q->fetchColumn();
         if(!$conv){$q=$db->prepare('INSERT INTO iqia_conversations(company_id,user_id) VALUES (?,?)');$q->execute([$cid,$uid]);$conv=(int)$db->lastInsertId();}
         $q=$db->prepare("SELECT id,role,content FROM iqia_messages WHERE company_id=? AND conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 30");$q->execute([$cid,$conv]);
         $history=$q->fetchAll();$route=iqia_route($msg,$config,$history);
         $recent=iqia_recent_context($history);$input=$recent['input'];$oldest=$recent['oldest'];
         $recallQuery=iqia_recall_query($msg,$history);
+        // Only an explicit request to register work enters the real task engine.
+        $objective=iqia_chat_task_intent($msg);
+        if($objective!==null){
+            iqia_tasks_schema($db);
+            $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
+            $db->beginTransaction();
+            $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$existing=(int)$q->fetchColumn();
+            $taskId=iqia_task_create($db,$cid,$uid,$objective,$requestKey,$input);
+            $task=iqia_task_get($db,$cid,$uid,$taskId);if(!$task)throw new RuntimeException('task_not_persisted');
+            $states=['queued'=>'en cola','running'=>'en curso','completed'=>'terminada','failed'=>'con error','cancelled'=>'cancelada'];
+            $answer='Tarea #'.$taskId.' registrada: '.$task['objective']."\nEstado: ".($states[$task['status']]??$task['status']).".\nPuedes consultar su avance en Tareas. El trabajador del servidor procesa planificación, investigación permitida y resultados de texto; no ejecuta pagos, envíos ni cambios externos.";
+            if(!$existing){
+                $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
+                $q->execute([$cid,$conv,'user',$msg]);$q->execute([$cid,$conv,'assistant',$answer]);
+            }
+            $db->commit();
+            $out=['answer'=>$answer,'saved'=>true,'task_id'=>$taskId,'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
+        }else{
+        if($route['mode']!=='quick'){
+            try{$knowledge=iqia_learning_relevant($db,$cid,$uid,$recallQuery);}
+            catch(Throwable $e){error_log('IQIA learning context: '.get_class($e).' / '.$e->getCode());}
+            try{$memories=iqia_memory_context($db,$cid,$uid,$recallQuery);}catch(Throwable $e){error_log('IQIA memory context: '.get_class($e));}
+        }
         // Initial lexical retrieval from older messages, restricted to this user and tenant.
-        preg_match_all('/[\p{L}\p{N}]{4,40}/u',$recallQuery,$matches);
-        $stop=['para','como','quiero','dime','sobre','puedes','este','esta','esto','tengo','hacer','necesito','recuerda','cual','cuál','hablamos','dijimos'];
-        $terms=array_values(array_unique(array_filter(array_map(function($s){return function_exists('mb_strtolower')?mb_strtolower($s,'UTF-8'):strtolower($s);},$matches[0]??[]),function($s)use($stop){return !in_array($s,$stop,true);})));
-        $terms=array_slice($terms,0,6);$recall=[];
+        $terms=$route['mode']==='quick'?[]:iqia_retrieval_terms($recallQuery,6);$recall=[];
         if($terms){
-            $pred=implode(' OR ',array_fill(0,count($terms),'content LIKE ?'));
-            $q=$db->prepare("SELECT role,LEFT(content,1800) AS content,created_at FROM iqia_messages WHERE company_id=? AND conversation_id=? AND id<? AND role IN ('user','assistant') AND (".$pred.") ORDER BY id DESC LIMIT 10");
-            $args=[$cid,$conv,$oldest];foreach($terms as $term)$args[]='%'.$term.'%';$q->execute($args);$recall=$q->fetchAll();
+            $pred=implode(' OR ',array_fill(0,count($terms),'m.content LIKE ?'));
+            $q=$db->prepare("SELECT m.id,m.role,LEFT(m.content,1800) AS content,m.created_at FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id WHERE m.company_id=? AND c.user_id=? AND (m.conversation_id<>? OR m.id<?) AND m.role IN ('user','assistant') AND (".$pred.") ORDER BY m.id DESC LIMIT 12");
+            $args=[$cid,$uid,$conv,$oldest];foreach($terms as $term)$args[]='%'.$term.'%';$q->execute($args);$recall=iqia_context_rows($q->fetchAll(),8500,8);
         }
         $semantic=[];
         try {
-            if($route['mode']!=='quick'){
+            if($route['mode']!=='quick'&&count($recall)<3){
                 $q=$db->prepare("SELECT 1 FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id WHERE m.company_id=? AND c.user_id=? AND m.role='user' AND (m.conversation_id<>? OR m.id<?) LIMIT 1");
                 $q->execute([$cid,$uid,$conv,$oldest]);
-                if($oldest!==PHP_INT_MAX && $q->fetchColumn())$semantic=iqia_semantic_recall($db,$cid,$uid,$key,$recallQuery,$oldest);
+                if($q->fetchColumn())$semantic=iqia_context_rows(iqia_semantic_recall($db,$cid,$uid,$key,$recallQuery,$oldest),6500,6);
             }
         }
         catch(Throwable $e){ error_log('IQIA semantic recall: '.get_class($e).' / '.$e->getCode()); }
@@ -114,9 +131,10 @@ try {
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
         $q->execute([$cid,$conv,'user',$msg]);$mid=(int)$db->lastInsertId();
         $remembered=iqia_memory_capture($db,$cid,$uid,$mid,$msg);
-        if($remembered)$answer.="\n\n[Dato guardado en tu memoria de IQIA.]";
+        if($remembered)$answer.="\n\n[Dato guardado en tu memoria de Straipy.]";
         $q->execute([$cid,$conv,'assistant',$answer]);$db->commit();
-        $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>true,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
+        $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>true,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
+        }
     }
 }catch(DomainException $e){$out=['error'=>$e->getMessage()];$status=422;}
 catch(Throwable $e){$diagnostic=iqia_response_diagnostic($e);$out=['error'=>'No se pudo completar la operación. '.$diagnostic];$status=503;error_log('IQIA chat: '.$diagnostic);}
@@ -128,8 +146,9 @@ finally{
 }
 // Finish the response first when the PHP runtime offers a real response-detach primitive.
 $finish=function_exists('fastcgi_finish_request')?'fastcgi_finish_request':(function_exists('litespeed_finish_request')?'litespeed_finish_request':null);
-if($method==='POST'&&$status===200&&!empty($out['saved'])&&$finish&&$db instanceof PDO){
-    $out['learning_pending']=false;
+if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&$finish&&$db instanceof PDO){
+    // Response is sent before extraction; do not claim learning is already complete.
+    $out['learning_pending']=true;
     if($stream)iqia_emit(['type'=>'done']+$out);
     else{http_response_code(200);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);}
     ignore_user_abort(true);

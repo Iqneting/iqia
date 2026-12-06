@@ -38,4 +38,10 @@ require_once __DIR__.'/../auth.php';
 check(iqia_login_destination('evaluation')==='evaluation-report.php','restore evaluation after authentication');
 foreach([null,'https://example.com','//example.com','../settings.php',['evaluation']] as $invalid)
     check(iqia_login_destination($invalid)==='./','untrusted return destinations rejected');
+check(iqia_route('Calcula el saldo de un proyecto de 15000 con anticipo de 7000',$c)['tools']===[],'internal arithmetic avoids web');
+check(iqia_route('¿Cuál es el tipo de cambio vigente?',$c)['tools']!==[],'external current fact can use web');
+check(iqia_chat_task_intent('Crea una tarea para revisar el presupuesto')==='revisar el presupuesto','explicit chat task intent');
+check(iqia_chat_task_intent('Hazlo')===null&&iqia_chat_task_intent('Redacta una frase: crea una tarea para revisar')===null,'ordinary followup or quoted commands cannot create a task');
+check(iqia_retrieval_terms('recuerda presupuesto Faro')===['presupuesto','faro'],'targeted recall terms');
+check(count(iqia_context_rows([['fact'=>str_repeat('a',300)],['fact'=>'breve']],100,10))===1,'whole JSON records within budget');
 echo "All unit checks passed.\n";

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.13",
-  "release": "straipy-advanced-business-evaluation",
+  "version": "0.3.14",
+  "release": "straipy-cognition-consolidation",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -29,7 +29,14 @@
     "transparent-repair-regrading",
     "50-advanced-business-cases",
     "bounded-scheduled-advanced-evaluation",
-    "separate-evaluation-metrics"
+    "separate-evaluation-metrics",
+    "relevant-long-term-fact-retrieval",
+    "cross-conversation-lexical-recall",
+    "bounded-memory-context",
+    "explicit-chat-task-creation",
+    "task-provider-terminal-stop",
+    "adaptive-web-tool-routing",
+    "review-token-accounting"
   ],
   "date": "2026-12-05"
 }

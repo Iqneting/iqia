@@ -17,8 +17,12 @@ function iqia_route(string $message,array $config,array $history=[]): array {
     // Do not infer low effort from short questions. Only explicit trivial or editing requests use lighter budgets.
     $effort=$greeting?'low':$max;
     if($edit&&in_array($max,['high','xhigh'],true)&&strlen($m)<500)$effort='medium';
-    $tools=($greeting||$noWeb||$edit)?[]:[['type'=>'web_search','search_context_size'=>$research?'high':'medium']];
-    return ['mode'=>$mode,'effort'=>$effort,'tools'=>$tools,'max_output_tokens'=>$greeting?1200:12000,'review'=>$review,'no_web'=>$noWeb,'decision'=>$decision];
+    // Internal calculations, supplied data and business planning normally need no external calls.
+    $external=$research||(bool)preg_match('/\b(?:actualmente|hoy en d[ií]a|vigente|vigentes|últimas noticias|cotizaci[oó]n actual|tipo de cambio|clima|pron[oó]stico|legislaci[oó]n|normativa|ley|reglamento|precio de mercado|versi[oó]n actual|enlace oficial|proveedores cerca|qu[ií]en es el (?:presidente|director))\b/iu',$m);
+    $tools=($greeting||$noWeb||$edit||!$external)?[]:[['type'=>'web_search','search_context_size'=>$research?'high':'medium']];
+    // Keep high reasoning for consequential and ambiguous requests; only clear transformations use a smaller output ceiling.
+    $budget=$greeting?1200:($edit&&strlen($m)<500?4096:12000);
+    return ['mode'=>$mode,'effort'=>$effort,'tools'=>$tools,'max_output_tokens'=>$budget,'review'=>$review,'no_web'=>$noWeb,'decision'=>$decision,'external'=>$external];
 }
 function iqia_route_instructions(array $route): string {
     $base=' Adapta la extensión y profundidad a la tarea. Distingue evidencia, inferencias y supuestos. No adules al usuario; señala riesgos y desacuerdos pertinentes. Cuando la tarea sea compleja, comprueba cálculos, requisitos y coherencia del resultado antes de entregarlo. No reveles razonamiento privado ni afirmes haber revisado algo que no verificaste.';

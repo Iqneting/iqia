@@ -61,4 +61,12 @@ $j=msg($db,1,101,'Confirmo que solicitamos 65% de anticipo.');
 check(iqia_learning_run($db,1,11,'unused','fixture',fn()=>[fact($j,'anticipo','65%','Confirmo que solicitamos 65% de anticipo.')])===0,'unchanged fact deduplicated');
 check(!iqia_learning_pending($db,1,11),'duplicate still advances cursor');
 check(iqia_learning_pending($db,1,12)&&iqia_learning_pending($db,2,21),'other accounts retain independent backlog');
+// A fact older than the default 60-record history remains discoverable.
+$old=msg($db,1,101,'El proyecto Orquidea tiene garantía de 18 meses.');
+$q=$db->prepare("INSERT INTO iqia_learning_facts(company_id,user_id,source_message_id,fact_key,category,fact,evidence,state) VALUES (1,11,?,?,'process',?,?,'active')");
+$q->execute([$old,'orquidea_garantia','Garantía de Orquidea: 18 meses','El proyecto Orquidea tiene garantía de 18 meses.']);
+for($n=0;$n<65;$n++){$mid=msg($db,1,101,'Registro ficticio '.$n);$q->execute([$mid,'registro_'.$n,'Registro '.$n,'Registro ficticio '.$n]);}
+check(!isset(array_column(iqia_learning_context($db,1,11),null,'fact_key')['orquidea_garantia']),'old fact outside recent window');
+check(isset(array_column(iqia_learning_relevant($db,1,11,'garantía Orquidea'),null,'fact_key')['orquidea_garantia']),'old relevant fact retrieved');
+check(iqia_learning_relevant($db,2,21,'garantía Orquidea')===[],'relevant recall tenant isolated');
 echo "All MariaDB learning integration checks passed.\n";

@@ -44,4 +44,7 @@ checkTask(iqia_task_step($db,1,11,$id2,'unused','fixture',$provider)['status']==
 $id3=iqia_task_create($db,1,11,'Prueba de cancelación en curso','00000000000000000000000000000003');
 $t=iqia_task_step($db,1,11,$id3,'unused','fixture',function()use($db,$id3,$provider){iqia_task_cancel($db,1,11,$id3);return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Resultado tardío']]]]];});
 checkTask($t['status']==='cancelled'&&$t['plan']===null,'late result cannot overwrite cancellation');
+$id4=iqia_task_create($db,1,11,'Revisar presupuesto interno','00000000000000000000000000000004',[['role'=>'user','content'=>'Presupuesto Faro: 15000.']]);
+$t=iqia_task_step($db,1,11,$id4,'unused','fixture',function($key,$payload,$stage){$in=json_decode($payload['input'],true);checkTask(($in['context']['recent'][0]['content']??'')==='Presupuesto Faro: 15000.','conversation context retained');throw new RuntimeException('response_http_429:insufficient_quota');});
+checkTask($t['status']==='failed'&&$t['attempts']===1,'quota failure stops without repeated paid attempts');
 echo "All MariaDB task integration checks passed.\n";

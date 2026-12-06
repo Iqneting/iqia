@@ -102,6 +102,7 @@ function iqia_verified_response(string $key,array $payload,array $route,?callabl
         $final=iqia_response_call($key,$review,$emit,65);
         if(iqia_result_text($final)===''||($final['status']??'')!=='completed')throw new RuntimeException('review_empty');
         $final['_iqia_reviewed']=true;
+        foreach(['input_tokens','output_tokens'] as $field)if(isset($initial['usage'][$field],$final['usage'][$field]))$final['usage'][$field]=(int)$initial['usage'][$field]+(int)$final['usage'][$field];
         $final['_iqia_initial_output']=$initial['output']??[];
         return $final;
     }catch(Throwable $e){
