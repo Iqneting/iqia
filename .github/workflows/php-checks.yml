@@ -104,6 +104,20 @@ jobs:
           IQIA_TEST_PASSWORD: iqia_test
         run: |
           php -r "exit(extension_loaded('curl') ? 0 : 1);" || (sudo apt-get update && sudo apt-get install -y php-curl)
-          python -m pip install playwright
+          python -m pip install playwright tiktoken
           python -m playwright install --with-deps chromium
+          python tests/e2e-browser.py
+      - name: Compare browser economics with V0.3.37
+        if: github.event_name == 'pull_request' && github.head_ref == 'audit/economia-v037'
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+          IQIA_FIXTURE_BASELINE: 1
+        run: |
+          baseline=e97f7ac2d24ac3679169880e9c62fa5f9b6bc211
+          git fetch --depth=1 origin "$baseline"
+          export IQIA_FIXTURE_ROOT="$RUNNER_TEMP/straipy-baseline"
+          mkdir -p "$IQIA_FIXTURE_ROOT"
+          git archive "$baseline" | tar -x -C "$IQIA_FIXTURE_ROOT"
           python tests/e2e-browser.py

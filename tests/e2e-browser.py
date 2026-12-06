@@ -5,7 +5,15 @@ import base64, json, os, pathlib, re, shutil, subprocess, tempfile, threading, t
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
-ROOT=pathlib.Path(__file__).resolve().parents[1]
+from collections import defaultdict
+from tiktoken import get_encoding
+
+ROOT=pathlib.Path(os.environ.get("IQIA_FIXTURE_ROOT", pathlib.Path(__file__).resolve().parents[1]))
+encoder=get_encoding("o200k_base")
+usage=defaultdict(lambda: dict(calls=0,input_tokens=0,output_tokens=0,errors=0))
+def token_count(value):
+    text=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,separators=(",",":"))
+    return len(encoder.encode_ordinary(text))
 assert os.environ.get("IQIA_TEST_DSN")=="mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4"
 assert os.environ.get("IQIA_TEST_USER")=="iqia_test"
 counts={"route":0,"search":0,"assess":0,"answer":0}
@@ -16,9 +24,12 @@ class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         name=p.get("text",{}).get("format",{}).get("name","")
+        sample=usage[scenario]
+        sample["calls"]+=1
         annotations=[]
         if quota:
             counts["route"]+=1
+            sample["errors"]+=1
             self.send_response(429);self.send_header("Content-Type","application/json");self.end_headers()
             self.wfile.write(b'{"error":{"code":"insufficient_quota"}}');return
         if p.get("instructions","").startswith("Analiza el archivo como fuente privada"):
@@ -85,6 +96,7 @@ class Mock(BaseHTTPRequestHandler):
         elif p.get("tools"):
             counts["search"]+=1
             if counts["search"]==1:
+                sample["errors"]+=1
                 self.send_response(503);self.send_header("Content-Type","application/json");self.end_headers()
                 self.wfile.write(b'{"error":{"code":"server_error"}}');return
             if scenario=="lookup":
@@ -104,7 +116,11 @@ class Mock(BaseHTTPRequestHandler):
             body="1 de diciembre: boleto de prueba. 2 de diciembre: hospedaje de prueba. Total de prueba: 15080 MXN."
         elif scenario=="conversation": body="Respuesta directa de aceptación."
         else: body="[]"
-        data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400},"output_tokens":100,"output_tokens_details":{"reasoning_tokens":20}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
+        measured_input=token_count(p)
+        measured_output=token_count(body)
+        sample["input_tokens"]+=measured_input
+        sample["output_tokens"]+=measured_output
+        data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":measured_input,"input_tokens_details":{"cached_tokens":0},"output_tokens":measured_output,"output_tokens_details":{"reasoning_tokens":0}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
         if p.get("stream"):
             self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
             for event in [{"type":"response.output_text.delta","delta":body},{"type":"response.completed","response":json.loads(data)}]:
@@ -362,6 +378,25 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
                 if kind=="intent_repair":
                     check("task:"+str(taskid) in answer.get("cancelled_work",[]),"correction cancels previous task and still responds")
             check(context.request.get(url+f"/tasks-api.php?id={taskid}").json()["task"]["status"]=="cancelled","superseded task remains cancelled")
+            scenario="delegation"
+            page.locator("button.send:not([disabled])").wait_for(timeout=20000)
+            page.locator("#message").fill("Prepara ese análisis en segundo plano mientras salgo")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST") as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            completed_id=next(x for x in events if x.get("type")=="done")["task_id"]
+            subprocess.run(["php",str(site/"scheduler.php"),"--work-only"],check=True,timeout=100)
+            completed=context.request.get(url+f"/tasks-api.php?id={completed_id}").json()["task"]
+            check(completed["status"]=="completed" and completed["result"],"delegated task delivered after scheduler")
+            scenario="idle_learning"
+            # Age fixture messages so maintenance is due. The mock returns malformed learning output.
+            # Both versions keep the cursor. Only the optimized scheduler defers the second attempt.
+            subprocess.run(["php","-r","$d=new PDO(getenv('IQIA_TEST_DSN'),getenv('IQIA_TEST_USER'),getenv('IQIA_TEST_PASSWORD'));$d->exec('UPDATE iqia_messages SET created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)');"],check=True)
+            first=subprocess.run(["php",str(site/"scheduler.php"),"--maintenance-only"])
+            check(first.returncode==1 and usage[scenario]["calls"]==1,"idle learning failure measured")
+            second=subprocess.run(["php",str(site/"scheduler.php"),"--maintenance-only"])
+            baseline=os.environ.get("IQIA_FIXTURE_BASELINE")=="1"
+            check(second.returncode==int(baseline) and usage[scenario]["calls"]==(2 if baseline else 1),"idle retry behavior measured")
             anon=browser.new_context()
             check(anon.request.get(url+"/attachment-download.php?id="+byname["captura.png"]).status==401,"private attachment denied to unauthenticated visitor")
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
@@ -370,3 +405,5 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
         log.flush();log.seek(0);print(log.read()[-12000:]);raise
     finally:
         server.terminate();server.wait(timeout=10);log.close();mock.shutdown();mock.server_close()
+
+print("HTTP_ECONOMY "+json.dumps(dict(usage),sort_keys=True))
