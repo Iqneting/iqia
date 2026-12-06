@@ -193,7 +193,7 @@ async function pdfCall(id,action=null){
 }
 function pdfWorkflow(j){
  const phase=j.phase||j.stage,text=j.output==='text',steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];
- if(j.research_required||phase==='research')steps.push({key:'research',name:'Investigación y análisis',note:(j.adaptive_research?(j.batches_done?j.batches_done+' rondas realizadas · ':''):(j.batches_total>1?j.batches_done+' de '+j.batches_total+' bloques de búsqueda · ':''))+(j.sources_count?j.sources_count+' referencias guardadas.':'Buscando información pertinente.')});
+ if(j.research_required||phase==='research')steps.push({key:'research',name:j.execution_profile==='deep'||j.adaptive_research?'Investigación y análisis':'Consulta de fuentes',note:(j.adaptive_research?(j.batches_done?j.batches_done+' rondas realizadas · ':''):(j.batches_total>1?j.batches_done+' de '+j.batches_total+' bloques de búsqueda · ':''))+(j.sources_count?j.sources_count+' referencias guardadas.':'Buscando información pertinente.')});
  if(text)steps.push({key:'design',name:'Síntesis y respuesta',note:'Contrastando hallazgos y redactando la respuesta.'});else steps.push({key:'design',name:'Diseño de la presentación',note:j.pages_requested?'Estructurando '+j.pages_requested+(j.pages_requested===1?' página.':' páginas.'):'Organizando el contenido y la presentación.'});
  if(!text){if(j.image_requested)steps.push({key:'image',name:'Ilustración con IA',note:'Creando una imagen conceptual.'});steps.push({key:'render',name:'Generación y guardado',note:'Construyendo el archivo PDF descargable.'});}
  const pos=steps.findIndex(s=>s.key===phase);
@@ -207,12 +207,13 @@ function watchPdf(el,job,animate=true){
   const j=w.job,b=w.el;
   function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?(j.execution_profile==='lookup'?'✓ Consulta completada y guardada.':'✓ Investigación terminada y guardada.'):'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
   if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(j.execution_profile==='lookup'){renderAnswer(b,j.result_text);addDocumentButton(b,j.result_text);}else if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
+  if(j.status==='cancelled'){w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);b.replaceChildren();const c=workNode('div','work-card');c.append(workHeader('Trabajo detenido','Avance conservado'),workNode('div','work-meta','No se iniciarán más etapas. Una llamada ya enviada puede generar consumo.'));b.append(c);notice.textContent='Trabajo detenido.';return;}
   if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);completed();return;}
   const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported,j.background?.job_worker_active,j.background?.capacity_available,j.operation,Math.floor(Number(j.age_seconds||0)/5),Math.floor(Number(j.elapsed_seconds||0)/5)]);
   if(signature===w.lastView)return;w.lastView=signature;
   const steps=pdfWorkflow(j),done=steps.filter(s=>s.state==='done').length,card=workNode('div','work-card');
   card.setAttribute('aria-label',j.output==='text'?'Avance de investigación':'Avance del documento PDF');
-  card.append(workHeader(j.status==='failed'?'Generación interrumpida':j.background?.job_worker_active?'Straipy está trabajando':'Straipy · encargo guardado',j.output==='text'?(j.execution_profile==='lookup'?'Consulta de información actual':'Investigación en internet'):j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
+  card.append(workHeader(j.status==='failed'?'Generación interrumpida':j.background?.job_worker_active?'Straipy está trabajando':'Straipy · encargo guardado',j.output==='text'?(j.execution_profile==='lookup'?'Consulta de información actual':j.execution_profile==='targeted'?'Consulta focalizada':'Investigación en internet'):j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
   const track=workNode('div','work-track');track.setAttribute('aria-label',done+' de '+steps.length+' etapas completadas');
   const list=workNode('ol','work-list');
   for(const s of steps){
@@ -232,6 +233,11 @@ function watchPdf(el,job,animate=true){
    if(bg.job_worker_active&&j.status==='running'&&age>=45)card.append(workNode('div','work-meta','El proveedor aún no termina esta operación. Las referencias anteriores permanecen guardadas.'));
    if(!bg.job_worker_active&&!bg.cron_recent&&!bg.detach_supported)card.append(workNode('div','work-warning','La ejecución sin navegador aún no está confirmada.'));
   }
+  if(['queued','running'].includes(j.status)){
+   const stop=workNode('button','doc-action','■ Detener');stop.type='button';stop.setAttribute('aria-label','Detener trabajo');
+   stop.onclick=async()=>{stop.disabled=true;try{w.job=await pdfCall(id,'cancel');display();}catch(e){stop.disabled=false;notice.textContent=e.message;}};
+   card.append(stop);
+  }
   if(j.status==='queued'&&j.error)card.append(workNode('div','work-warning',j.error));
   if(w.errors)card.append(workNode('div','work-warning','Conexión interrumpida. Consultando el último avance guardado…'));
   if(j.status==='failed'){
@@ -244,7 +250,7 @@ function watchPdf(el,job,animate=true){
  async function tick(){
   if(w.stopped||w.polling)return;clearTimeout(w.timer);w.polling=true;
   try{
-   const next=await pdfCall(id);w.job=next;w.errors=0;display();
+   const next=await pdfCall(id);if(w.stopped)return;w.job=next;w.errors=0;display();
    const bg=next.background||{},age=Number(next.age_seconds||0);
    const recover=!bg.job_worker_active&&bg.capacity_available!==false&&((next.status==='queued'&&age>=2)||(next.status==='running'&&age>=5));
    if(!document.hidden&&!w.stopped&&!w.active&&!next.retry_wait&&recover&&Date.now()-w.lastKick>=10000){

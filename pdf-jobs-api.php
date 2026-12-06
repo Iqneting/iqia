@@ -15,7 +15,8 @@ try{
     if($_SERVER['REQUEST_METHOD']!=='POST')pdf_json(['error'=>'Método no permitido.'],405);
     if(!hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))pdf_json(['error'=>'Sesión vencida.'],403);
     $v=json_decode((string)file_get_contents('php://input',false,null,0,2048),true);$action=$v['action']??'';
-    if(!in_array($action,['retry','step','kick'],true))pdf_json(['error'=>'Acción inválida.'],400);
+    if(!in_array($action,['retry','step','kick','cancel'],true))pdf_json(['error'=>'Acción inválida.'],400);
+    if($action==='cancel'){iqia_pdf_job_cancel($db,$cid,$uid,$id);pdf_json(['job'=>iqia_pdf_job_get($db,$cid,$uid,$id)]);}
     if($action==='retry'){
         try{iqia_budget_check($db,$cid);}catch(Throwable $e){if(iqia_budget_error($e))pdf_json(['error'=>iqia_response_diagnostic($e)],409);throw $e;}
         if(!iqia_pdf_job_retry($db,$cid,$uid,$id))pdf_json(['error'=>'No hay más reintentos disponibles para esta etapa.'],409);
