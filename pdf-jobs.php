@@ -99,7 +99,7 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
             $payload=json_decode($j['payload_json'],true,512,JSON_THROW_ON_ERROR);$spec=json_decode($j['spec_json'],true,512,JSON_THROW_ON_ERROR);
             if($j['stage']==='research'){
                 $prior=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
-                $part=iqia_pdf_research($key,$payload,$provider,(int)($prior['batches_done']??0),$prior,(int)$j['attempts']+1);
+                $part=iqia_pdf_research($key,$payload,$provider,(int)($prior['batches_done']??0),$prior,(int)$j['attempts']+1,(string)($spec['research_subject']??''));
                 $e=iqia_research_merge($prior,$part);
                 $next=$e['batches_done']>=($spec['batches_total']??1)?'design':'research';
                 $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,stage=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='research' AND status='running'");

@@ -48,3 +48,6 @@ Criterios de aceptación (casos de regresión en research-regression-cases.json)
 
 ## Límites actuales
 La guía pública no contiene una solución lista para instalar en Straipy. No se ha inspeccionado el repositorio externo de skills porque el acceso público devolvió error. Esta rama documenta el rediseño y casos de aceptación; todavía no modifica la ejecución. Se requiere acceso a entorno autenticado para certificación real. No se promete disponibilidad absoluta de servicios externos.
+
+## Implementación inicial en rama de arquitectura
+Referencia primaria: guía pública de Manuel de León, secciones 4–7: habilidades separadas, descripción, cadena de entregables, revisión y control de consumo. Se crean cinco SKILL.md locales originales; el coordinador produce un contrato JSON validado, y la investigación recibe el asunto resuelto en vez de solo la última frase. La selección semántica usa el proveedor configurado, sin instalar OpenRouter ni copiar la interfaz de OficinaIA. OficinaIA V61.5 (cbed4345f187d4a9bf7e72ccfd1c59c35323b9ab) confirma un patrón útil de etapas persistentes, pero su QA real falló. No se porta su índice público ni se declara disponible. Pendiente: recuperación de evidencia parcial, presupuesto agregado, integración real y puerta de publicación. Producción permanece intacta.

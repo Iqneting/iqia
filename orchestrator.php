@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/agent-core.php';
 
 /** Conservative routing: never downgrade a substantive question solely by length. */
 function iqia_route(string $message,array $config,array $history=[]): array {
@@ -9,6 +10,7 @@ function iqia_route(string $message,array $config,array $history=[]): array {
     $greeting=(bool)preg_match('/^[¡!¿?\s]*(?:hola|buen(?:os|as)? (?:días|dias|tardes|noches)|gracias|muchas gracias|adiós|adios)[!¡.\s]*$/iu',$m);
     $noWeb=(bool)preg_match('/\b(?:sin (?:usar |consultar |buscar en )?(?:internet|la web)|no (?:busques|consultes|investigues) (?:en )?(?:internet|la web)|no uses (?:internet|la web)|solo (?:con|usa) (?:el texto|la información proporcionada))\b/iu',$m);
     $research=!$noWeb&&(bool)preg_match('/\b(?:investiga(?:r|me|ues|ci[oó]n)?|busca(?:r|me)? (?:en (?:el )?internet|informaci[oó]n)|busques (?:en )?(?:el )?internet|fuentes|verifica en internet|noticias|actualizado|actuales|estudio de mercado|competidores|precio actual|a día de hoy)\b/iu',$m);
+    $research=$research||(!$noWeb&&(iqia_core_external_hint($m)||iqia_core_generic_research($m)));
     $edit=!$research&&(bool)preg_match('/^(?:traduce|reescribe|redacta|corrige (?:la ortograf[ií]a|el texto)|resume (?:este texto|lo anterior)|hazlo m[aá]s (?:corto|formal|breve)|ponlo en formato)\b/iu',$m);
     $review=!$greeting&&!$edit&&(bool)preg_match('/\b(?:profundamente|exhaustiv[oa]|auditoría|audita|planifica|plan integral|estrategia integral|revisa críticamente|autocrítica|verifica los cálculos|analiza en profundidad)\b/iu',$m);
     $decision=!$greeting&&!$edit&&(bool)preg_match('/\b(?:qu[eé] (?:me conviene|decisi[oó]n|me recomiendas|har[ií]as)|cu[aá]l (?:conviene|elegir[ií]as|es mejor|es la mejor opci[oó]n)|debo (?:invertir|contratar|despedir|vender|comprar|cerrar|cambiar)|(?:vendo|compro|contrato|invierto|despido) (?:mi|a|el|la|en)|toma una decisi[oó]n|decide entre|elige entre|compara (?:las )?alternativas|eval[uú]a (?:las )?opciones|estrategia (?:integral|rentable|comercial)|recomienda una estrategia)\b/iu',$m);
