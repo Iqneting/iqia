@@ -6,6 +6,7 @@ require_once __DIR__.'/ai-config.php';
 require_once __DIR__.'/task-engine.php';
 require_once __DIR__.'/evaluation.php';
 require_once __DIR__.'/pdf-jobs.php';
+require_once __DIR__.'/background-worker.php';
 /** Hostinger cron entrypoint. No public trigger and no credentials in GitHub. */
 try{
     $db=iqia_db();iqia_tasks_schema($db);iqia_learning_schema($db);iqia_eval_schema($db);iqia_pdf_jobs_schema($db);
@@ -18,7 +19,7 @@ try{
         $q=$db->query("SELECT id,company_id,user_id FROM iqia_pdf_jobs WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 5");
         foreach($q->fetchAll() as $j){
             try{$cid=(int)$j['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
-                $r=iqia_pdf_job_step($db,$cid,(int)$j['user_id'],(int)$j['id'],$config['openai_api_key']);
+                $r=iqia_background_run($db,$cid,(int)$j['user_id'],(int)$j['id'],'pdf',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',65);
                 if(($r['status']??'')==='failed')$errors++;
                 if(empty($r['busy']))break;
             }catch(Throwable $e){$errors++;error_log('Straipy scheduler PDF: '.get_class($e));}
@@ -28,7 +29,7 @@ try{
         foreach($q->fetchAll() as $t){
             if(microtime(true)-$start>=85)break;
             try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
-                $r=iqia_task_step($db,$cid,(int)$t['user_id'],(int)$t['id'],$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra');
+                $r=iqia_background_run($db,$cid,(int)$t['user_id'],(int)$t['id'],'task',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',65);
                 if(!empty($r['error_message']))$errors++;
                 if(empty($r['busy']))break;
             }catch(Throwable $e){$errors++;error_log('IQIA scheduler task: '.get_class($e));}

@@ -12,6 +12,7 @@ require_once __DIR__.'/decision-engine.php';
 require_once __DIR__.'/initiative.php';
 require_once __DIR__.'/task-engine.php';
 require_once __DIR__.'/pdf-jobs.php';
+require_once __DIR__.'/background-worker.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
 function iqia_json(array $data,int $code=200): void {
@@ -172,7 +173,16 @@ finally{
     }
 }
 // Finish the response first when the PHP runtime offers a real response-detach primitive.
-$finish=function_exists('fastcgi_finish_request')?'fastcgi_finish_request':(function_exists('litespeed_finish_request')?'litespeed_finish_request':null);
+$finish=iqia_background_finish();
+if($method==='POST'&&$status===200&&!empty($out['saved'])&&$db instanceof PDO&&(isset($out['task_id'])||isset($out['pdf_job']))&&!isset($out['artifact'])){
+    $kind=isset($out['task_id'])?'task':'pdf';$id=(int)($out['task_id']??$out['pdf_job']['id']);
+    $out['background']=iqia_background_health($db);
+    if($finish){
+        $out['background']['detached_started']=true;
+        if($stream)iqia_emit(['type'=>'done']+$out);else{http_response_code(200);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);}
+        ignore_user_abort(true);$finish();iqia_background_after_response($db,$cid,$uid,$id,$kind,$key,$model);exit;
+    }
+}
 if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&!isset($out['pdf_job'])&&$finish&&$db instanceof PDO){
     // Response is sent before extraction; do not claim learning is already complete.
     $out['learning_pending']=true;

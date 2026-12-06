@@ -75,3 +75,14 @@ for($i=0;$i<3;$i++){
 ok($j['stage']==='design'&&$j['batches_done']===3,'hard bound prevents endless model loop');
 $j=iqia_pdf_job_step($db,1,11,$id5,'fixture',fn()=> $fixture('No hay base verificable.'));
 ok($j['status']==='completed'&&str_contains($j['result_text'],'presupuesto de búsqueda'),'bounded incomplete research clearly labeled');
+
+require_once __DIR__.'/../background-worker.php';
+$count=0;$v=iqia_background_drain(function()use(&$count){return ['status'=>++$count<4?'queued':'completed'];});
+ok($count===4&&$v['status']==='completed','server drains successive checkpoints without browser');
+$count=0;$v=iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued','retry_wait'=>8];});
+ok($count===1&&$v['retry_wait']===8,'background drain respects backoff');
+$count=0;$v=iqia_background_drain(function()use(&$count){$count++;return ['busy'=>true,'status'=>'running'];});
+ok($count===1&&!empty($v['busy']),'background drain avoids competing worker');
+$count=0;iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued'];},3);
+ok($count===3,'background work budget bounded');
+$bg=iqia_background_health($db);ok(is_bool($bg['cron_recent'])&&is_bool($bg['detach_supported']),'worker status explicit even without installed cron');

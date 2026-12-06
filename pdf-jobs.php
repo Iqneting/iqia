@@ -34,6 +34,7 @@ function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
     $out['pages_requested']=(int)($spec['pages']??0);
     $out['output']=$spec['output']??'pdf';
     $out['batches_done']=(int)($spec['batches_final']??$r['batches_done']);$out['batches_total']=(int)($spec['batches_total']??1);$out['adaptive_research']=!empty($spec['adaptive_research']);
+    $out['age_seconds']=max(0,(int)$r['age_seconds']);
     $out['retry_wait']=$r['status']==='queued'&&$r['error_message']?max(0,8-(int)$r['age_seconds']):0;
     if($out['output']==='text'&&$r['status']==='completed'){
         $q=$db->prepare("SELECT content FROM iqia_messages WHERE company_id=? AND id=? AND role='assistant'");$q->execute([$cid,$r['message_id']]);$out['result_text']=(string)$q->fetchColumn();

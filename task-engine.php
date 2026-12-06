@@ -36,7 +36,7 @@ function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $re
     return (int)$db->lastInsertId();
 }
 function iqia_task_get(PDO $db,int $cid,int $uid,int $id): ?array {
-    $q=$db->prepare('SELECT id,objective,status,stage,plan,result,attempts,error_message,created_at,updated_at FROM iqia_tasks WHERE company_id=? AND user_id=? AND id=?');
+    $q=$db->prepare('SELECT id,objective,status,stage,plan,result,attempts,error_message,created_at,updated_at,TIMESTAMPDIFF(SECOND,updated_at,CURRENT_TIMESTAMP) age_seconds FROM iqia_tasks WHERE company_id=? AND user_id=? AND id=?');
     $q->execute([$cid,$uid,$id]);return $q->fetch()?:null;
 }
 function iqia_task_list(PDO $db,int $cid,int $uid): array {
