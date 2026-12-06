@@ -183,8 +183,11 @@ function addPdfCard(el,artifact){
 }
 const pdfWatchers=new Map();
 async function pdfCall(id,action=null){
- const r=await fetch('pdf-jobs-api.php?id='+id,{method:action?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},...(action?{body:JSON.stringify({action}),keepalive:true}:{})});
- const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'No se pudo consultar el PDF');if(d.background)d.job.background=d.background;return d.job;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),action?350000:12000);
+ try{
+ const r=await fetch('pdf-jobs-api.php?id='+id,{method:action?'POST':'GET',cache:'no-store',credentials:'same-origin',signal:controller.signal,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},...(action?{body:JSON.stringify({action}),keepalive:true}:{})});
+ const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'No se pudo consultar el trabajo');if(d.background)d.job.background=d.background;return d.job;
+ }finally{clearTimeout(timer);}
 }
 function pdfWorkflow(j){
  const phase=j.phase||j.stage,text=j.output==='text',steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];

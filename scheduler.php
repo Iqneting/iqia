@@ -30,7 +30,9 @@ try{
             if(microtime(true)-$start>=85)break;
             try{
                 $cid=(int)$job['company_id'];$config=iqia_ai_config($cid);
-                if(empty($config['openai_api_key']))continue;
+                if(empty($config['openai_api_key'])){
+                    iqia_background_configuration_failure($db,$cid,(int)$job['user_id'],(int)$job['id'],$job['kind']);$errors++;continue;
+                }
                 $r=iqia_background_run($db,$cid,(int)$job['user_id'],(int)$job['id'],$job['kind'],$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',count($jobs)===1?170:65);
                 if(($r['status']??'')==='failed')$errors++;
                 if(!empty($r['capacity_wait']))break;

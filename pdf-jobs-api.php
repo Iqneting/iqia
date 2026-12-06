@@ -21,7 +21,7 @@ try{
         $job=iqia_pdf_job_get($db,$cid,$uid,$id);
     }
     if(!in_array($job['status'],['queued','running'],true))pdf_json(['job'=>$job]);
-    $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';if(!is_string($key)||$key==='')pdf_json(['error'=>'Configura la inteligencia.'],422);
+    $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';if(!is_string($key)||$key===''){iqia_background_configuration_failure($db,$cid,$uid,$id,'pdf');pdf_json(['job'=>iqia_pdf_job_get($db,$cid,$uid,$id),'background'=>iqia_background_job_health($db,$cid,$uid,$id,'pdf')]);}
     $finish=iqia_background_finish();
     if($action!=='step'&&$finish){
         if(iqia_background_job_health($db,$cid,$uid,$id,'pdf')['job_worker_active'])pdf_json(['job'=>$job,'background'=>iqia_background_job_health($db,$cid,$uid,$id,'pdf')]);

@@ -24,7 +24,10 @@ try{
     if($action==='cancel')task_json(['ok'=>iqia_task_cancel($db,$cid,$uid,$id)]);
     if($action==='retry'){if(!iqia_task_retry($db,$cid,$uid,$id))task_json(['error'=>'No se pudo reintentar la tarea.'],409);$action='kick';}
     $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';$model=$config['openai_model']??'gpt-6.2-astra';
-    if(!is_string($key)||$key==='')task_json(['error'=>'Configura primero la inteligencia.'],422);
+    if(!is_string($key)||$key===''){
+        if(in_array($action,['kick','step'],true)&&$id>0){if(!iqia_task_get($db,$cid,$uid,$id))task_json(['error'=>'Tarea no disponible.'],404);iqia_background_configuration_failure($db,$cid,$uid,$id,'task');task_json(['task'=>iqia_task_get($db,$cid,$uid,$id),'background'=>iqia_background_job_health($db,$cid,$uid,$id,'task')]);}
+        task_json(['error'=>'Configura primero la inteligencia.'],422);
+    }
     if($action==='create'){
         $id=iqia_task_create($db,$cid,$uid,is_string($v['objective']??null)?$v['objective']:'',is_string($v['request_key']??null)?$v['request_key']:'');
         // If hosting supports an early HTTP finish, work continues after the response.

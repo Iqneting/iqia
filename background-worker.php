@@ -58,6 +58,21 @@ function iqia_background_slot(PDO $db): ?string {
     }
     return null;
 }
+function iqia_background_configuration_failure(PDO $db,int $cid,int $uid,int $id,string $kind): void {
+    if(!in_array($kind,['pdf','task'],true))throw new LogicException('background_kind');
+    $lock=iqia_background_lock($cid,$uid,$id,$kind);$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
+    if((int)$q->fetchColumn()!==1)return;
+    try{
+        $stageLock=($kind==='pdf'?'iqia_pdf_':'iqia_task_').substr(hash('sha256',$cid.':'.$uid.':'.$id),0,40);
+        $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$stageLock]);
+        if((int)$q->fetchColumn()!==1)return;
+        try{
+            $table=$kind==='pdf'?'iqia_pdf_jobs':'iqia_tasks';
+            $q=$db->prepare("UPDATE $table SET status='failed',error_message='Configura la inteligencia y vuelve a intentar. El avance permanece guardado.' WHERE company_id=? AND user_id=? AND id=? AND status IN ('queued','running')");
+            $q->execute([$cid,$uid,$id]);
+        }finally{iqia_background_release($db,$stageLock);}
+    }finally{iqia_background_release($db,$lock);}
+}
 function iqia_background_release(PDO $db,string $lock): void {
     $q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
 }

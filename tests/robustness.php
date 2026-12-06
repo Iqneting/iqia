@@ -80,3 +80,10 @@ try{
     ensure($h['stage_worker_active']&&$h['job_worker_active'],'legacy stage lock reports actual worker activity to another connection');
 }finally{iqia_background_release($db,$stageLock);}
 ensure(!iqia_background_job_health($db2,1,11,$id,'task')['job_worker_active'],'no false activity after release');
+
+$missing=iqia_task_create($db,1,11,'Configuración no disponible','00000000000000000000000000000999');
+iqia_background_configuration_failure($db2,2,21,$missing,'task');
+ensure(iqia_task_get($db,1,11,$missing)['status']==='queued','missing config cannot mutate other tenant');
+iqia_background_configuration_failure($db2,1,11,$missing,'task');
+ensure(iqia_task_get($db,1,11,$missing)['status']==='failed','missing config becomes visible failure not endless queue');
+ensure(iqia_task_retry($db,1,11,$missing),'configuration failure retains retry path');
