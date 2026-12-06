@@ -1,6 +1,6 @@
 {
-  "version": "0.3.35",
-  "release": "straipy-contextual-depth-and-stop",
+  "version": "0.3.36",
+  "release": "straipy-inline-progress",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -123,7 +123,10 @@
     "contextual-evidence-reuse",
     "targeted-public-evidence",
     "semantic-work-cancellation",
-    "durable-stop-button"
+    "durable-stop-button",
+    "nonblocking-inline-thinking",
+    "reduced-motion-progress",
+    "real-stage-transition"
   ],
   "date": "2026-12-06"
 }

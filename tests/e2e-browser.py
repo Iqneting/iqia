@@ -257,12 +257,17 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(replay.ok and replay.json()["pdf_job"]["status"]=="completed" and counts==before,"request replay does not pay for completed lookup again")
             scenario="conversation";page.goto(url+"/")
             page.locator("button.send:not([disabled])").wait_for(timeout=20000)
+            page.evaluate("""() => { window.progressSnapshots=[]; const e=document.getElementById('thinking'); new MutationObserver(()=>{if(!e.hidden){const c=getComputedStyle(e);window.progressSnapshots.push({inThread:e.parentElement.id==='thread',position:c.position,backdrop:c.backdropFilter,height:e.getBoundingClientRect().height});}}).observe(e,{attributes:true,attributeFilter:['hidden']}); }""")
             page.locator("#message").fill("Dame una respuesta de aceptación.")
             with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=20000) as submission:
                 page.locator("#message").press("Enter")
             raw=submission.value.request.post_data_json
             events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
             check(any(x.get("type")=="done" for x in events),"normal streaming chat persists receipt")
+            page.locator("button.send:not([disabled])").wait_for(timeout=10000)
+            snapshots=page.evaluate("window.progressSnapshots")
+            check(bool(snapshots) and all(v["inThread"] and v["position"]!="fixed" and v["backdrop"]=="none" and v["height"]<90 for v in snapshots),"compact progress appears inside chat without blocking overlay")
+            check(page.locator("#thinking:visible").count()==0,"progress clears when real response completes")
             before=counts.copy()
             replay=context.request.post(url+"/chat.php",headers={"X-CSRF-Token":csrf},data={**raw,"stream":False})
             check(replay.ok and replay.json()["answer"]=="Respuesta directa de aceptación." and counts==before,"direct chat replay no coordinator or duplicate reply")
