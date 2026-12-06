@@ -15,6 +15,7 @@ require_once __DIR__.'/pdf-jobs.php';
 require_once __DIR__.'/background-worker.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
+require_once __DIR__.'/chat-receipts.php';
 function iqia_json(array $data,int $code=200): void {
     http_response_code($code);
     echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
@@ -51,6 +52,13 @@ try {
         iqia_budget_trace_set($requestKey,$uid,'chat');
         $stream=($body['stream']??false)===true;
         if($stream){iqia_stream_start();iqia_emit(['type'=>'stage','text'=>'Recuperando el contexto']);}
+        iqia_chat_receipt_schema($db);
+        $receipt=iqia_chat_receipt_get($db,$cid,$uid,$requestKey,$msg);
+        if($receipt!==null){
+            // An interrupted client may resend the same request key after a successful save.
+            if(isset($receipt['pdf_job']['id']))$receipt['pdf_job']=iqia_pdf_job_get($db,$cid,$uid,(int)$receipt['pdf_job']['id'])??$receipt['pdf_job'];
+            if($stream){iqia_emit(['type'=>'done']+$receipt);exit;}iqia_json($receipt);
+        }
         @set_time_limit(165);
         $model=$config['openai_model']??'gpt-6.2-astra';
         $started=microtime(true);
@@ -69,7 +77,7 @@ try {
         $objective=!$plan['clarify']&&trim($plan['task_objective']??'')!==''?$plan['task_objective']:null;
         if($objective!==null){
             iqia_tasks_schema($db);
-            $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
+            
             $db->beginTransaction();
             $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$existing=(int)$q->fetchColumn();
             $taskId=iqia_task_create($db,$cid,$uid,$objective,$requestKey,$input);
@@ -140,7 +148,7 @@ try {
             $pdfSpec['research_subject']=$plan['subject'];
             $pdfSpec['adaptive_research']=!empty($route['tools'])&&($pdfSpec['execution_profile']??'')!=='lookup';
             iqia_pdf_jobs_schema($db);
-            $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
+            
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
             if($artifact){$out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false];}
             else{
@@ -171,10 +179,12 @@ try {
         $q->execute([$cid,$conv,'user',$msg]);$mid=(int)$db->lastInsertId();
         $remembered=iqia_memory_capture($db,$cid,$uid,$mid,$msg,!empty($plan['remember']));
         if($remembered)$answer.="\n\n[Dato guardado en tu memoria de Straipy.]";
-        $q->execute([$cid,$conv,'assistant',$answer]);$db->commit();
+        $q->execute([$cid,$conv,'assistant',$answer]);
         $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
+        iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$msg,$out);$db->commit();
         }
         }
+        if(!empty($out['saved'])&&(isset($out['task_id'])||isset($out['pdf_job'])||isset($out['artifact'])))iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$msg,$out);
     }
 }catch(DomainException $e){$out=['error'=>$e->getMessage()];$status=422;}
 catch(Throwable $e){$diagnostic=iqia_response_diagnostic($e);$out=['error'=>'No se pudo completar la operación. '.$diagnostic];$status=503;error_log('IQIA chat: '.$diagnostic);}

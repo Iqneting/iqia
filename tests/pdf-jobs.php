@@ -129,3 +129,27 @@ ok($j['stage']==='design'&&$j['sources_count']===1,'orphaned read-only call reco
 $db->prepare("UPDATE iqia_pdf_jobs SET status='running',attempts=2 WHERE id=?")->execute([$orphan]);
 $j=iqia_pdf_job_step($db,1,11,$orphan,'fixture',fn()=>throw new LogicException('no third charge'));
 ok($j['status']==='failed'&&$j['sources_count']===1,'repeated orphan pauses and preserves evidence');
+
+$lookup=['output'=>'text','pages'=>0,'landscape'=>false,'execution_profile'=>'lookup','research_subject'=>'Horarios de barberías públicas de Veracruz','adaptive_research'=>false];
+$secretPayload=['model'=>'fixture','input'=>[['role'=>'user','content'=>'CONTEXTO_PRIVADO_FICTICIO']], 'instructions'=>'Private fixture'];
+$j=iqia_pdf_job_create($db,1,11,101,'¿Qué está abierto?',str_repeat('6',32),$secretPayload,$lookup,true);
+$lookupId=$j['id'];$n=0;
+$j=iqia_background_drain(function()use($db,$lookupId,$fixture,&$n){
+    return iqia_pdf_job_step($db,1,11,$lookupId,'fixture',function($key,$payload)use($fixture,&$n){
+        $n++;ok($payload['reasoning']['effort']==='low'&&$payload['tools'][0]['search_context_size']==='low','proportionate web request');
+        ok(!str_contains(json_encode($payload),'CONTEXTO_PRIVADO_FICTICIO'),'lookup transmits only public objective');
+        return $fixture('Una opción local confirmada.',[['type'=>'url_citation','url'=>'https://example.org/horarios','title'=>'Horario']]);
+    });
+});
+ok($n===1&&$j['status']==='completed'&&$j['execution_profile']==='lookup'&&str_contains($j['result_text'],'https://example.org/horarios'),'one paid execution after route, durable result with source');
+$j=iqia_pdf_job_create($db,1,11,101,'¿Qué está abierto?',str_repeat('5',32),$secretPayload,$lookup,true);$lookupId=$j['id'];$n=0;
+$j=iqia_background_drain(function()use($db,$lookupId,$fixture,&$n){
+    return iqia_pdf_job_step($db,1,11,$lookupId,'fixture',function($key,$payload)use($fixture,&$n){
+        $n++;
+        if($n===1)return $fixture('No hay evidencia citada.');
+        if(isset($payload['tools']))return $fixture('Fuente alternativa directa.',[['type'=>'url_citation','url'=>'https://example.org/alternative','title'=>'Alternativa']]);
+        if(($payload['text']['format']['name']??'')==='research_assessment')return $fixture(json_encode(['decision'=>'finish','next_subject'=>'','limitations'=>'']));
+        return $fixture('Resultado verificado tras profundizar.');
+    });
+});
+ok($n===4&&$j['status']==='completed'&&$j['execution_profile']==='standard'&&str_contains($j['result_text'],'https://example.org/alternative'),'missing evidence escalates with persisted progress');

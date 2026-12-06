@@ -16,3 +16,5 @@ Menor costo por resultado correcto, no menor inteligencia ni límites artificial
 
 ## Pruebas y puerta de producción
 Pruebas de regresión existentes más consulta local sin investigación extensa, recuperación del resultado tras cerrar el navegador, correlación de consumo desde la ruta hasta el trabajador, privacidad, aprendizaje agrupado por todas las entradas. Los proveedores simulados verifican arquitectura y número de llamadas, no calidad ni dólares facturados. No declarar porcentaje de ahorro sin comparación real de solicitudes equivalentes con métricas del proveedor.
+
+Una consulta directa sin fuentes citadas no se considera satisfactoria: conserva el primer intento y amplía a una estrategia de búsqueda distinta. Se agregan recibos idempotentes para solicitudes guardadas; una retransmisión con la misma clave recupera el resultado sin volver a consumir API. El chat directo guarda mensaje y recibo en una transacción; trabajos persistentes conservan su clave propia, aunque aún existe una ventana de fallo entre su commit y el recibo HTTP.

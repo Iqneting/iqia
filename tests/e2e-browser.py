@@ -28,7 +28,9 @@ class Mock(BaseHTTPRequestHandler):
                 src=next(m for m in inp["recent_newest_first"] if m["role"]=="assistant" and "Resultado integral" in m["content"])
                 decision.update(external=False,subject="",mode="edit",review=False,artifact="pdf",document_request="Informe anterior con resaltado amarillo",source_message_id=src["id"],reuse_source=True,pages=2,highlight=True)
             elif scenario=="conversation":
-                decision.update(external=False,subject="",mode="quick",review=False)
+                decision.update(external=False,subject="",mode="quick",review=False,context_scope="self_contained",reasoning_effort="low")
+            elif scenario=="lookup":
+                decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="self_contained",reasoning_effort="low")
             body=json.dumps(decision)
         elif name=="straipy_pdf_plan":
             page={"heading":"Resultado de aceptación","summary":"Datos recuperados del informe anterior.","cards":[{"heading":"Hallazgo","body":"Evidencia conservada."},{"heading":"Decisión","body":"Validar antes de invertir."}],"takeaway":"Siguiente paso: validar.","references":[1]}
@@ -38,16 +40,27 @@ class Mock(BaseHTTPRequestHandler):
             if counts["search"]==1:
                 self.send_response(503);self.send_header("Content-Type","application/json");self.end_headers()
                 self.wfile.write(b'{"error":{"code":"server_error"}}');return
-            body="Hallazgo ficticio de aceptación."
+            if scenario=="lookup":
+                assert p["reasoning"]["effort"]=="low" and p["tools"][0]["search_context_size"]=="low"
+                assert len(p["input"])==1 and p["input"][0]["content"]=="Horarios de barberías de Veracruz"
+                body="Consulta directa: horario publicado de la barbería de prueba."
+            else: body="Hallazgo ficticio de aceptación."
             annotations=[{"type":"url_citation","title":"Fuente de aceptación","url":"https://example.org/acceptance"}]
         elif name=="research_assessment":
             counts["assess"]+=1
             body=json.dumps({"decision":"finish","next_subject":"","limitations":""})
         elif "Sintetiza los hallazgos" in json.dumps(p,ensure_ascii=False):
             counts["answer"]+=1;body="Resultado integral de aceptación."
+        elif scenario=="conversation": body="Respuesta directa de aceptación."
         else: body="[]"
-        data=json.dumps({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
-        self.send_response(200);self.send_header("Content-Type","application/json");self.end_headers();self.wfile.write(data)
+        data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400},"output_tokens":100,"output_tokens_details":{"reasoning_tokens":20}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
+        if p.get("stream"):
+            self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+            for event in [{"type":"response.output_text.delta","delta":body},{"type":"response.completed","response":json.loads(data)}]:
+                self.wfile.write(("data: "+json.dumps(event)+"\n\n").encode())
+            self.wfile.flush()
+        else:
+            self.send_response(200);self.send_header("Content-Type","application/json");self.end_headers();self.wfile.write(data)
     def log_message(self,*args): pass
 def check(ok,label):
     if not ok: raise AssertionError(label)
@@ -168,6 +181,43 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(download.ok and blob.startswith(b"%PDF-1.4"),"authenticated download yields valid PDF")
             check(blob.count(b"/Type /Page /Parent")==2 and b"1 0.92 0.28 rg" in blob,"actual document has 2 pages and yellow highlighting")
             check(counts["search"]==2,"existing research reused without paying for new searches")
+            # Standalone local lookup uses one search execution and no paid assessment or synthesis.
+            scenario="lookup"
+            before=counts.copy()
+            page.route("**/pdf-jobs-api.php?*",lambda route: route.abort() if route.request.method=="POST" else route.continue_())
+            page.locator("#message").fill("¿Dónde me puedo cortar el pelo cerca del centro de Veracruz?")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=20000) as submission:
+                page.locator("#message").press("Enter")
+            raw_request=submission.value.request.post_data_json
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            lookupjob=next(x for x in events if x.get("type")=="done")["pdf_job"]["id"]
+            state=context.storage_state();context.close();browser.close()
+            worker=subprocess.run(["php",str(site/"scheduler.php"),"--work-only"],capture_output=True,text=True,timeout=100)
+            check(worker.returncode==0,"lookup completed in independent worker")
+            check(counts=={**before,"route":before["route"]+1,"search":before["search"]+1},"one coordinator plus one search; no extra assessment or synthesis")
+            browser=p.chromium.launch();context=browser.new_context(storage_state=state);page=context.new_page()
+            page.goto(url+"/")
+            page.get_by_text("Consulta directa: horario publicado de la barbería de prueba.",exact=False).wait_for(timeout=20000)
+            j=context.request.get(url+f"/pdf-jobs-api.php?id={lookupjob}").json()["job"]
+            check(j["status"]=="completed" and j["execution_profile"]=="lookup","durable lookup recovered as direct answer")
+            check(page.locator(".research-card").filter(has_text="¿Dónde me puedo cortar").count()==0,"lookup not rendered as research report")
+            page.goto(url+"/settings.php")
+            check(raw_request["request_key"][:10] in page.locator("main").inner_text(),"request usage visible across browser and worker")
+            # A completed request can be replayed without model calls, preserving its source and job.
+            csrf=page.locator("input[name=csrf]").first.input_value()
+            before=counts.copy()
+            replay=context.request.post(url+"/chat.php",headers={"X-CSRF-Token":csrf},data={**raw_request,"stream":False})
+            check(replay.ok and replay.json()["pdf_job"]["status"]=="completed" and counts==before,"request replay does not pay for completed lookup again")
+            scenario="conversation";page.goto(url+"/")
+            page.locator("#message").fill("Dame una respuesta de aceptación.")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=20000) as submission:
+                page.locator("#message").press("Enter")
+            raw=submission.value.request.post_data_json
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            check(any(x.get("type")=="done" for x in events),"normal streaming chat persists receipt")
+            before=counts.copy()
+            replay=context.request.post(url+"/chat.php",headers={"X-CSRF-Token":csrf},data={**raw,"stream":False})
+            check(replay.ok and replay.json()["answer"]=="Respuesta directa de aceptación." and counts==before,"direct chat replay no coordinator or duplicate reply")
             anon=browser.new_context()
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
             anon.close();context.close();browser.close()

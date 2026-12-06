@@ -74,3 +74,17 @@ foreach(['vale','do it','que quede como acordamos','sí, por favor','me lo llevo
  check(iqia_pdf_resolve($phrase,$p)['pages']===2,'semantic contract independent of wording');
 }
 check(iqia_pdf_resolve('Genera PDF de 2 páginas',['semantic'=>false])===null,'unavailable planner cannot activate tool via keywords');
+
+$lookupPlan=['external'=>true,'subject'=>'Horarios de comercios públicos cerca del hotel Ruiz Milán, Veracruz','clarify'=>false,'mode'=>'quick','review'=>false,'artifact'=>'none','execution_profile'=>'lookup','context_scope'=>'self_contained','reasoning_effort'=>'low'];
+foreach(['¿Dónde me corto el pelo ahora?','A ver qué está abierto cerca','Recommend somewhere nearby'] as $phrase){
+    $plan=iqia_core_plan('fixture','fixture',$phrase,[],iqia_route($phrase,$c),$semanticFixture($lookupPlan));
+    $route=iqia_core_apply_plan(iqia_route($phrase,$c),$plan,$c);
+    check($route['execution_profile']==='lookup'&&$route['effort']==='low'&&$route['tools'][0]['search_context_size']==='low','standalone public lookup semantic profile');
+}
+foreach([['review'=>true],['artifact'=>'pdf'],['context_scope'=>'relevant'],['mode'=>'decision'],['task_objective'=>'Trabajo persistente']] as $contra){
+    $v=array_replace($lookupPlan,$contra);
+    check(iqia_core_apply_plan(iqia_route('',$c),$v,$c)['execution_profile']!=='lookup','lookup cannot discard required context or review');
+}
+$deep=array_replace($lookupPlan,['mode'=>'research','execution_profile'=>'deep','review'=>true,'context_scope'=>'extended','reasoning_effort'=>'low']);
+$r=iqia_core_apply_plan(iqia_route('',$c),$deep,$c);
+check($r['execution_profile']==='deep'&&$r['review']&&$r['tools'][0]['search_context_size']==='high','deep work preserves configured advanced capacity');

@@ -51,7 +51,7 @@ function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,str
     $q=$db->prepare('SELECT id,request_hash FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$r=$q->fetch();
     if($r){if(!hash_equals($r['request_hash'],hash('sha256',$msg)))throw new DomainException('Solicitud distinta.');return iqia_pdf_job_get($db,$cid,$uid,(int)$r['id']);}
     $spec['research_required']=$research;
-    $spec['execution_profile']=$research&&($spec['output']??'pdf')==='text'&&($spec['execution_profile']??'')==='lookup'&&iqia_core_safe_subject($spec['research_subject']??'')?'lookup':($spec['execution_profile']??'standard');
+    $spec['execution_profile']=$research&&($spec['output']??'pdf')==='text'&&($spec['execution_profile']??'')==='lookup'&&iqia_core_safe_subject($spec['research_subject']??'')?'lookup':(($spec['execution_profile']??'')==='deep'?'deep':'standard');
     if($spec['execution_profile']==='lookup'){$spec['adaptive_research']=false;$spec['batches_total']=1;}
     $spec['adaptive_research']=$research&&!empty($spec['adaptive_research'])&&iqia_core_safe_subject($spec['research_subject']??'');
     $spec['batches_total']=$research?($spec['adaptive_research']?3:max(1,min(3,(int)($spec['batches_total']??iqia_research_batch_count($msg,(int)($spec['pages']??0)))))):0;
@@ -117,6 +117,13 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 $prior=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
                 if(($spec['execution_profile']??'')==='lookup'&&($spec['output']??'')==='text'){
                     $e=iqia_public_lookup($key,$payload,(string)$spec['research_subject'],$provider);$next='design';
+                    if(empty($e['sources'])){
+                        // No evidence: escalate to a distinct research strategy, preserving the paid attempt.
+                        $spec['execution_profile']='standard';$spec['adaptive_research']=true;$spec['batches_total']=3;
+                        unset($e['lookup_answer']);
+                        $e['assessment']=['decision'=>'continue','next_subject'=>iqia_clip($spec['research_subject'],1250).' Contrasta fuentes directas u oficiales, comprueba vigencia y resuelve vacíos de la consulta inicial.','limitations'=>'La consulta inicial no devolvió fuentes citadas.'];
+                        $e['awaiting_assessment']=false;$next='research';
+                    }
                 }elseif(!empty($spec['adaptive_research'])){
                     $step=iqia_research_advance($key,$payload,(string)$spec['research_subject'],$prior,(int)$j['attempts']+1,(int)($spec['batches_total']??3),$provider);
                     $e=$step['evidence'];$next=$step['ready']?'design':'research';
@@ -125,8 +132,8 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                     $e=iqia_research_merge($prior,$part);
                     $next=$e['batches_done']>=($spec['batches_total']??1)?'design':'research';
                 }
-                $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,stage=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='research' AND status='running'");
-                $q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$next,$id,$cid,$uid]);
+                $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,spec_json=?,stage=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='research' AND status='running'");
+                $q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($spec,JSON_THROW_ON_ERROR),$next,$id,$cid,$uid]);
             }elseif($j['stage']==='design'){
                 $e=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
                 if(($spec['output']??'pdf')==='text'){

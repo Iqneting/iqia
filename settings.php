@@ -14,7 +14,7 @@ try {
         if(!iqia_csrf_ok())throw new DomainException('Sesión vencida. Recarga la página.');
         if(($_POST['action']??'')==='budget'){
             iqia_budget_save($db,$cid,(int)($_POST['daily_calls']??0),(int)($_POST['monthly_calls']??0),isset($_POST['auto_learning']),isset($_POST['resume_quota']));
-            $policy=iqia_budget_policy($db,$cid);$counts=iqia_budget_counts($db,$cid);$breakdown=iqia_budget_breakdown($db,$cid);$budgetSaved=true;
+            $policy=iqia_budget_policy($db,$cid);$counts=iqia_budget_counts($db,$cid);$breakdown=iqia_budget_breakdown($db,$cid);$recentRequests=iqia_budget_recent_requests($db,$cid);$budgetSaved=true;
         }else{
         $key=is_string($_POST['api_key']??null)?trim($_POST['api_key']):'';
         unset($_POST['api_key']);

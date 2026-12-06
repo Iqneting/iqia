@@ -98,3 +98,16 @@ ensure(!iqia_budget_policy($db,1)['quota_paused'],'quota pause isolated by compa
 iqia_budget_save($db4,2,20,100,false,true);
 ensure(iqia_budget_reserve($db3,2,'fixture','fixture')>0,'owner resume unblocks quota without erasing ledger');
 ensure((int)iqia_budget_counts($db3,2)['monthly_calls']===2,'resume preserves past attempts');
+
+iqia_budget_save($db,1,0,0,true);
+$traceKey=str_repeat('d',32);iqia_budget_trace_set($traceKey,11,'chat');
+$a=iqia_budget_reserve($db,1,'research_intent','fixture');iqia_budget_finish([$db,1,$a],['id'=>'resp_route','usage'=>['input_tokens'=>1200,'input_tokens_details'=>['cached_tokens'=>800],'output_tokens'=>90,'output_tokens_details'=>['reasoning_tokens'=>45]],'output'=>[]]);
+iqia_budget_trace_set($traceKey,11,'document_job');$b=iqia_budget_reserve($db2,1,'web_research','fixture');iqia_budget_finish([$db2,1,$b],['id'=>'resp_web','usage'=>['input_tokens'=>2000,'output_tokens'=>500,'output_tokens_details'=>['reasoning_tokens'=>100]],'output'=>[['type'=>'web_search_call']]]);
+$group=array_column(iqia_budget_recent_requests($db3,1),null,'request_key')[$traceKey];
+ensure((int)$group['calls']===2&&(int)$group['input_tokens']===3200&&(int)$group['output_tokens']===590&&(int)$group['cached_tokens']===800&&(int)$group['reasoning_tokens']===145&&(int)$group['web_calls']===1,'correlated usage includes cached and reasoning subsets, not double-counted');
+ensure(!isset(array_column(iqia_budget_recent_requests($db3,2),null,'request_key')[$traceKey]),'cost trace isolated by tenant');
+require_once __DIR__.'/../chat-receipts.php';iqia_chat_receipt_schema($db);
+iqia_chat_receipt_save($db,1,11,$traceKey,'Pregunta original',['saved'=>true,'answer'=>'Respuesta original']);
+ensure(iqia_chat_receipt_get($db2,1,11,$traceKey,'Pregunta original')['answer']==='Respuesta original','completed chat replay from independent connection');
+ensure(iqia_chat_receipt_get($db2,2,21,$traceKey,'Pregunta original')===null&&iqia_chat_receipt_get($db2,1,12,$traceKey,'Pregunta original')===null,'private receipt access');
+try{iqia_chat_receipt_get($db2,1,11,$traceKey,'Pregunta distinta');throw new LogicException('mismatched request accepted');}catch(DomainException $e){ensure(true,'idempotency key tied to original message');}
