@@ -1,0 +1,114 @@
+"""Real UI -> HTTP -> MariaDB -> independent scheduler -> reopened UI.
+Local fixture only; runs last in CI and resets isolated local iqia_test.
+"""
+import json, os, pathlib, re, shutil, subprocess, tempfile, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from playwright.sync_api import sync_playwright
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+assert os.environ.get("IQIA_TEST_DSN")=="mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4"
+assert os.environ.get("IQIA_TEST_USER")=="iqia_test"
+counts={"route":0,"search":0,"assess":0,"answer":0}
+class Mock(BaseHTTPRequestHandler):
+    def do_POST(self):
+        p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        name=p.get("text",{}).get("format",{}).get("name","")
+        annotations=[]
+        if name=="research_intent":
+            counts["route"]+=1
+            body=json.dumps({"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True})
+        elif p.get("tools"):
+            counts["search"]+=1
+            if counts["search"]==1:
+                self.send_response(503);self.send_header("Content-Type","application/json");self.end_headers()
+                self.wfile.write(b'{"error":{"code":"server_error"}}');return
+            body="Hallazgo ficticio de aceptación."
+            annotations=[{"type":"url_citation","title":"Fuente de aceptación","url":"https://example.org/acceptance"}]
+        elif name=="research_assessment":
+            counts["assess"]+=1
+            body=json.dumps({"decision":"finish","next_subject":"","limitations":""})
+        elif "Sintetiza los hallazgos" in json.dumps(p,ensure_ascii=False):
+            counts["answer"]+=1;body="Resultado integral de aceptación."
+        else: body="[]"
+        data=json.dumps({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
+        self.send_response(200);self.send_header("Content-Type","application/json");self.end_headers();self.wfile.write(data)
+    def log_message(self,*args): pass
+def check(ok,label):
+    if not ok: raise AssertionError(label)
+    print("OK",label,flush=True)
+with tempfile.TemporaryDirectory(prefix="straipy-e2e-") as tmp:
+    base=pathlib.Path(tmp);site=base/"public_html"
+    shutil.copytree(ROOT,site,ignore=shutil.ignore_patterns(".git","node_modules","__pycache__"))
+    mock=ThreadingHTTPServer(("127.0.0.1",0),Mock)
+    threading.Thread(target=mock.serve_forever,daemon=True).start()
+    for filename,endpoint in [("response-engine.php","responses"),("semantic-memory.php","embeddings")]:
+        f=site/filename;raw=f.read_text();old="https://api.openai.com/v1/"+endpoint
+        assert old in raw
+        f.write_text(raw.replace(old,f"http://127.0.0.1:{mock.server_port}/v1/{endpoint}"))
+    (base/"iqia-config.php").write_text("<?php return ['host'=>'127.0.0.1','port'=>3306,'database'=>'iqia_test','username'=>'iqia_test','password'=>'iqia_test','setup_key'=>'fixture-only-012345678901234567890123456789'];")
+    reset=base/"reset.php"
+    reset.write_text("""<?php
+$db=new PDO(getenv('IQIA_TEST_DSN'),getenv('IQIA_TEST_USER'),getenv('IQIA_TEST_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')exit(2);
+$db->exec('SET FOREIGN_KEY_CHECKS=0');
+foreach($db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $n){
+ if(!preg_match('/^iqia_[a-z_]+$/D',$n))exit(3);
+ $db->exec('DROP TABLE '.$n);
+}
+$db->exec('SET FOREIGN_KEY_CHECKS=1');
+""")
+    subprocess.run(["php",str(reset)],check=True)
+    (base/"iqia-ai-company-1.json").write_text(json.dumps({"openai_api_key":"fixture-only","openai_model":"fixture","openai_reasoning_effort":"medium"}))
+    url="http://localhost:18769";log=(base/"http.log").open("w+")
+    server=subprocess.Popen(["php","-S","127.0.0.1:18769","-t",str(site)],stdout=log,stderr=log)
+    try:
+        for _ in range(100):
+            try: urllib.request.urlopen(url+"/release.json",timeout=1).close();break
+            except Exception: time.sleep(.1)
+        else: raise RuntimeError("PHP did not start")
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            page=context.new_page();errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(url+"/setup.php")
+            page.get_by_role("button",name="Instalar tablas").click()
+            page.get_by_text("Esquema inicial instalado",exact=False).wait_for(timeout=15000)
+            page.goto(url+"/login.php")
+            page.locator("#key").fill("fixture-only-012345678901234567890123456789")
+            page.locator("#email").fill("qa@example.org")
+            page.locator("#pw").fill("Fixture-only-password")
+            page.locator("button[type=submit]").click()
+            page.locator("#message").wait_for()
+            page.route("**/pdf-jobs-api.php?*",lambda route: route.abort() if route.request.method=="POST" else route.continue_())
+            page.locator("#message").fill("Investiga el mercado público de software en México con fuentes.")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=20000) as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            done=next(x for x in events if x.get("type")=="done");jid=done["pdf_job"]["id"]
+            page.get_by_text("Solicitud registrada",exact=True).wait_for()
+            state=context.storage_state()
+            check(not errors,"UI registers durable job without JS exception")
+            context.close();browser.close()
+            check(counts["search"]==0,"browser closed before search")
+            worker=subprocess.run(["php",str(site/"scheduler.php"),"--work-only"],capture_output=True,text=True,timeout=100)
+            check(worker.returncode==0,"independent scheduler: "+worker.stderr[-500:])
+            check(counts=={"route":1,"search":2,"assess":1,"answer":1},f"bounded retry and synthesis {counts}")
+            browser=p.chromium.launch()
+            context=browser.new_context(storage_state=state,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            page=context.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(url+"/")
+            card=page.locator(".research-card").last
+            card.wait_for(timeout=20000);card.click()
+            page.get_by_text("Resultado integral de aceptación.",exact=False).wait_for(timeout=10000)
+            page.reload();card.wait_for(timeout=20000)
+            job=context.request.get(url+f"/pdf-jobs-api.php?id={jid}").json()["job"]
+            check(job["status"]=="completed" and job["sources_count"]==1,"same result and citation restored after reload")
+            check(not errors,"reopened UI without JS error")
+            check(counts["search"]==2,"reload does not duplicate search")
+            anon=browser.new_context()
+            check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
+            anon.close();context.close();browser.close()
+    except Exception:
+        log.flush();log.seek(0);print(log.read()[-12000:]);raise
+    finally:
+        server.terminate();server.wait(timeout=10);log.close();mock.shutdown();mock.server_close()
