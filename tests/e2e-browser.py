@@ -26,6 +26,9 @@ class Mock(BaseHTTPRequestHandler):
         name=p.get("text",{}).get("format",{}).get("name","")
         sample=usage[scenario]
         sample["calls"]+=1
+        if self.path.endswith("/responses"):
+            expected="fixture-utility" if name in ("research_intent","research_assessment","learning_facts") else "fixture"
+            assert p["model"]==expected,(name,p["model"])
         annotations=[]
         if quota:
             counts["route"]+=1
@@ -137,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix="straipy-e2e-") as tmp:
     shutil.copytree(ROOT,site,ignore=shutil.ignore_patterns(".git","node_modules","__pycache__"))
     mock=ThreadingHTTPServer(("127.0.0.1",0),Mock)
     threading.Thread(target=mock.serve_forever,daemon=True).start()
-    for filename,endpoint in [("response-engine.php","responses"),("semantic-memory.php","embeddings")]:
+    for filename,endpoint in [("response-engine.php","responses"),("semantic-memory.php","embeddings"),("pdf-visual.php","images/generations"),("settings.php","models/gpt-6.2-astra")]:
         f=site/filename;raw=f.read_text();old="https://api.openai.com/v1/"+endpoint
         assert old in raw
         f.write_text(raw.replace(old,f"http://127.0.0.1:{mock.server_port}/v1/{endpoint}"))
@@ -154,7 +157,7 @@ foreach($db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $n){
 $db->exec('SET FOREIGN_KEY_CHECKS=1');
 """)
     subprocess.run(["php",str(reset)],check=True)
-    (base/"iqia-ai-company-1.json").write_text(json.dumps({"openai_api_key":"fixture-only","openai_model":"fixture","openai_reasoning_effort":"medium"}))
+    (base/"iqia-ai-company-1.json").write_text(json.dumps({"openai_api_key":"fixture-only","openai_model":"fixture","openai_utility_model":"fixture-utility","openai_reasoning_effort":"medium"}))
     url="http://localhost:18769";log=(base/"http.log").open("w+")
     server=subprocess.Popen(["php","-S","127.0.0.1:18769","-t",str(site)],stdout=log,stderr=log)
     try:
