@@ -211,7 +211,7 @@ function iqia_research_assess(string $key,array $payload,string $subject,array $
     $next=trim($v['next_subject']);
     if($v['decision']==='continue'&&!iqia_core_safe_subject($next))return ['decision'=>'blocked','next_subject'=>'','limitations'=>'No se confirmó una consulta pública adicional válida.'];
     if($v['decision']==='finish'&&empty($evidence['sources']))return ['decision'=>'blocked','next_subject'=>'','limitations'=>'No se encontró evidencia pública citada.'];
-    return ['decision'=>$v['decision'],'next_subject'=>$v['decision']==='continue'?$next:'','limitations'=>iqia_pdf_field($v['limitations'],1000)];
+    return ['decision'=>$v['decision'],'next_subject'=>$v['decision']==='continue'?$next:'','limitations'=>trim($v['limitations'])===''?'':iqia_pdf_field($v['limitations'],1000)];
 }
 /** One model call per checkpoint, shared by chat, documents and queued tasks. */
 function iqia_research_advance(string $key,array $payload,string $objective,array $prior,int $attempt=1,int $limit=3,?callable $provider=null): array {
