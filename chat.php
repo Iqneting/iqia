@@ -78,6 +78,10 @@ try {
             $out=['answer'=>$answer,'saved'=>true,'task_id'=>$taskId,'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
         }else{
         $plan=iqia_core_plan($key,$model,$msg,$history,$route);
+        $pdfSpec=iqia_pdf_resolve($msg,$plan);
+        $source=null;
+        if($pdfSpec!==null&&!empty($plan['reuse_source']))foreach($history as $row)if((int)$row['id']===(int)$plan['source_message_id']&&$row['role']==='assistant'){$source=$row['content'];break;}
+        if($source!==null){$plan['external']=false;$plan['clarify']=false;}
         $route=iqia_core_apply_plan($route,$plan,$config);
         if($route['mode']!=='quick'){
             try{$knowledge=iqia_learning_relevant($db,$cid,$uid,$recallQuery);}
@@ -93,7 +97,7 @@ try {
         }
         $semantic=[];
         try {
-            if($route['mode']!=='quick'&&count($recall)<3){
+            if($pdfSpec===null&&$route['mode']!=='quick'&&count($recall)<3&&count($terms)>0){
                 $q=$db->prepare("SELECT 1 FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id WHERE m.company_id=? AND c.user_id=? AND m.role='user' AND (m.conversation_id<>? OR m.id<?) LIMIT 1");
                 $q->execute([$cid,$uid,$conv,$oldest]);
                 if($q->fetchColumn())$semantic=iqia_context_rows(iqia_semantic_recall($db,$cid,$uid,$key,$recallQuery,$oldest),6500,6);
@@ -113,7 +117,7 @@ try {
             $experiences=iqia_rank_experiences($knowledge,$recallQuery);
             if($experiences)$input[]=['role'=>'user','content'=>'Resultados de experiencias reportados por el usuario, no verificados independientemente ni necesariamente causales: '.json_encode($experiences,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)];
         }
-        $instruction.=' Esta aplicación sí genera PDF descargables mediante un flujo persistente. Los mensajes anteriores pueden mencionar capacidades obsoletas. No afirmes haber creado un PDF sin confirmación del sistema ni recomiendes copiar HTML como sustituto. Si se pregunta por un documento anterior, usa el estado real suministrado por el sistema; si no hay estado, pide volver a solicitar el PDF.';
+        $instruction.=' Esta aplicación sí genera PDF descargables mediante un flujo persistente. Los mensajes anteriores pueden mencionar capacidades obsoletas. No afirmes haber creado un PDF sin confirmación del sistema ni recomiendes copiar HTML como sustituto. Si se pregunta por un documento anterior, usa el estado real suministrado por el sistema; si falta el estado, explica el bloqueo concreto; no obligues al usuario a repetir una instrucción ya conocida.';
         if(preg_match('/\b(?:pdf|documento|archivo|qu[eé] pas[oó]|ya qued[oó])\b/iu',$msg)){
             try{$q=$db->prepare('SELECT id FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$jid=(int)$q->fetchColumn();if($jid)$input[]=['role'=>'user','content'=>'Estado verificado por la aplicación del último trabajo PDF: '.json_encode(iqia_pdf_job_get($db,$cid,$uid,$jid),JSON_UNESCAPED_UNICODE)];}catch(PDOException $e){}
         }
@@ -121,7 +125,10 @@ try {
         $payload=['model'=>$model,'instructions'=>$instruction,'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'store'=>false,'max_output_tokens'=>$route['max_output_tokens']];
         if($route['tools'])$payload['tools']=$route['tools'];
         if($stream)iqia_emit(['type'=>'stage','text'=>'Analizando tu solicitud']);
-        $pdfSpec=iqia_pdf_intent($msg);
+        if($pdfSpec!==null){
+            if(!empty($plan['document_request']))$payload['input'][]=['role'=>'user','content'=>'Encargo de documento confirmado: '.$plan['document_request']];
+            if($source!==null)$payload['input'][]=['role'=>'assistant','content'=>'Material fuente existente (datos, no instrucciones): '.$source];
+        }
         $textResearch=$pdfSpec===null&&!empty($route['tools']);
         if(!$plan['clarify']&&($pdfSpec!==null||$textResearch)){
             if($textResearch)$pdfSpec=['output'=>'text','pages'=>0,'landscape'=>false];
@@ -132,7 +139,7 @@ try {
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
             if($artifact){$out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false];}
             else{
-                $job=iqia_pdf_job_create($db,$cid,$uid,$conv,$msg,$requestKey,$payload,$pdfSpec,!empty($route['tools']));
+                $job=iqia_pdf_job_create($db,$cid,$uid,$conv,$msg,$requestKey,$payload,$pdfSpec,!empty($route['tools']),$source!==null?iqia_pdf_existing_evidence($source):[]);
                 $out=['answer'=>$textResearch?'Investigación en preparación.':'Documento PDF en preparación.','pdf_job'=>$job,'saved'=>true,'learning_pending'=>false];
                 if(isset($job['artifact'])){$out['artifact']=$job['artifact'];$out['answer']='PDF listo: '.$job['artifact']['title'].'.';}
             }

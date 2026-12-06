@@ -58,7 +58,7 @@ foreach(['coordinator','researcher','analyst','documentalist','verifier'] as $sk
 $fixture=static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['external'=>true,'subject'=>'Arte Taco, tacos de canasta, México','clarify'=>false,'mode'=>'research','review'=>true])]]]]];
 $intent=iqia_core_plan('fixture','fixture','Haz una investigación profunda',[],iqia_route('Haz una investigación profunda',$c),$fixture);
 check($intent['external']&&str_contains($intent['subject'],'Arte Taco')&&!$intent['clarify'],'semantic coordination contract');
-$no=iqia_core_plan('fixture','fixture','Investiga Arte Taco sin internet',[],iqia_route('Investiga Arte Taco sin internet',$c),fn()=>throw new LogicException('must not call'));
+$no=iqia_core_plan('fixture','fixture','Investiga Arte Taco sin internet',[],iqia_route('Investiga Arte Taco sin internet',$c),$fixture);
 check(!$no['external'],'explicit no-web wins');
 
 $semanticFixture=static function(array $plan): callable {
@@ -82,3 +82,14 @@ $plan=iqia_core_plan('fixture','fixture','Investiga mi empresa',[],$base,static 
 check(!iqia_core_apply_plan($base,$plan,$c)['external'],'failed planner does not release raw query');
 $base=iqia_route('Investiga sin internet',$c);
 check(!iqia_core_apply_plan($base,['external'=>true,'subject'=>'Tema publico','mode'=>'research','review'=>true],$c)['external'],'permission guard overrides planner');
+
+$history=[['id'=>55,'role'=>'assistant','content'=>'Informe de mercado con datos y fuentes.'],['id'=>54,'role'=>'user','content'=>'Convierte el informe en dos páginas y resalta en amarillo.']];
+$artifactPlan=['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'edit','review'=>false,'artifact'=>'pdf','document_request'=>'PDF de dos páginas. Resalta en amarillo la decisión y el presupuesto.','source_message_id'=>55,'reuse_source'=>true];
+$resolved=iqia_core_plan('fixture','fixture','Hazlo',$history,iqia_route('Hazlo',$c),$semanticFixture($artifactPlan));
+check($resolved['artifact']==='pdf'&&$resolved['source_message_id']===55&&$resolved['reuse_source'],'contextual confirmation routes to artifact tool');
+require_once __DIR__.'/../pdf-engine.php';
+$spec=iqia_pdf_resolve('Hazlo',$resolved);
+check($spec['pages']===2&&$spec['highlight'],'contextual PDF retains page count and highlights');
+check(iqia_pdf_resolve('Explícame qué es un PDF',['semantic'=>true,'artifact'=>'none'])===null,'PDF mention does not trigger document');
+$resolved=iqia_core_plan('fixture','fixture','Hazlo sin internet',$history,iqia_route('Hazlo sin internet',$c),$semanticFixture($artifactPlan));
+check($resolved['artifact']==='pdf'&&!$resolved['external'],'no-web does not disable local document creation');

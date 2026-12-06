@@ -47,7 +47,7 @@ function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
     }
     return $out;
 }
-function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,string $requestKey,array $payload,array $spec,bool $research): array {
+function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,string $requestKey,array $payload,array $spec,bool $research,array $initialEvidence=[]): array {
     $q=$db->prepare('SELECT id,request_hash FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$r=$q->fetch();
     if($r){if(!hash_equals($r['request_hash'],hash('sha256',$msg)))throw new DomainException('Solicitud distinta.');return iqia_pdf_job_get($db,$cid,$uid,(int)$r['id']);}
     $spec['research_required']=$research;
@@ -57,8 +57,8 @@ function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,str
     try{
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
         $q->execute([$cid,$conv,'user',$msg]);$q->execute([$cid,$conv,'assistant',($spec['output']??'pdf')==='text'?'Investigación en preparación.':'Documento PDF en preparación.']);$mid=(int)$db->lastInsertId();
-        $q=$db->prepare('INSERT INTO iqia_pdf_jobs(company_id,user_id,message_id,request_key,request_hash,payload_json,spec_json,stage) VALUES (?,?,?,?,?,?,?,?)');
-        $q->execute([$cid,$uid,$mid,$requestKey,hash('sha256',$msg),json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($spec,JSON_THROW_ON_ERROR),$research?'research':'design']);$id=(int)$db->lastInsertId();$db->commit();
+        $q=$db->prepare('INSERT INTO iqia_pdf_jobs(company_id,user_id,message_id,request_key,request_hash,payload_json,spec_json,stage,evidence_json) VALUES (?,?,?,?,?,?,?,?,?)');
+        $q->execute([$cid,$uid,$mid,$requestKey,hash('sha256',$msg),json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($spec,JSON_THROW_ON_ERROR),$research?'research':'design',$initialEvidence?json_encode($initialEvidence,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE):null]);$id=(int)$db->lastInsertId();$db->commit();
         return iqia_pdf_job_get($db,$cid,$uid,$id);
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
