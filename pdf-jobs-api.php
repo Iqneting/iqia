@@ -11,7 +11,7 @@ $cid=(int)$_SESSION['company_id'];$uid=(int)$_SESSION['user_id'];$csrf=$_SESSION
 try{
     $db=iqia_db();$q=$db->prepare('SELECT id FROM iqia_users WHERE company_id=? AND id=?');$q->execute([$cid,$uid]);if(!$q->fetchColumn())pdf_json(['error'=>'Acceso no autorizado.'],403);
     $id=(int)($_GET['id']??0);$job=$id>0?iqia_pdf_job_get($db,$cid,$uid,$id):null;if(!$job)pdf_json(['error'=>'Documento no disponible.'],404);
-    if($_SERVER['REQUEST_METHOD']==='GET')pdf_json(['job'=>$job,'background'=>iqia_background_health($db)]);
+    if($_SERVER['REQUEST_METHOD']==='GET')pdf_json(['job'=>$job,'background'=>iqia_background_job_health($db,$cid,$uid,$id,'pdf')]);
     if($_SERVER['REQUEST_METHOD']!=='POST')pdf_json(['error'=>'Método no permitido.'],405);
     if(!hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))pdf_json(['error'=>'Sesión vencida.'],403);
     $v=json_decode((string)file_get_contents('php://input',false,null,0,2048),true);$action=$v['action']??'';
@@ -23,12 +23,17 @@ try{
     if(!in_array($job['status'],['queued','running'],true))pdf_json(['job'=>$job]);
     $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';if(!is_string($key)||$key==='')pdf_json(['error'=>'Configura la inteligencia.'],422);
     $finish=iqia_background_finish();
-    if($action!=='step'&&$finish&&$job['status']==='queued'&&!$job['retry_wait']){
+    if($action!=='step'&&$finish){
+        if(iqia_background_job_health($db,$cid,$uid,$id,'pdf')['job_worker_active'])pdf_json(['job'=>$job,'background'=>iqia_background_job_health($db,$cid,$uid,$id,'pdf')]);
         $bg=iqia_background_health($db);$bg['detached_started']=true;
         ignore_user_abort(true);echo json_encode(['job'=>$job,'background'=>$bg],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);$finish();
         iqia_background_after_response($db,$cid,$uid,$id,'pdf',$key);exit;
     }
-    if($action==='retry')pdf_json(['job'=>$job,'background'=>iqia_background_health($db)]);
+    if($action!=='step'){
+        ignore_user_abort(true);@set_time_limit(330);
+        iqia_background_run($db,$cid,$uid,$id,'pdf',$key);
+        pdf_json(['job'=>iqia_pdf_job_get($db,$cid,$uid,$id),'background'=>iqia_background_job_health($db,$cid,$uid,$id,'pdf')]);
+    }
     ignore_user_abort(true);@set_time_limit(145);
     // The durable state is also visible to independent GET polling and the CLI worker.
     pdf_json(['job'=>iqia_pdf_job_step($db,$cid,$uid,$id,$key)]);

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.27",
-  "release": "straipy-background-worker",
+  "version": "0.3.28",
+  "release": "straipy-background-recovery",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -84,7 +84,11 @@
     "shared-cron-and-http-worker",
     "worker-heartbeat-ui",
     "visibility-resume",
-    "in-app-completion-status"
+    "in-app-completion-status",
+    "server-owned-transient-backoff",
+    "job-worker-lock",
+    "job-specific-worker-health",
+    "orphan-recovery-with-live-cron"
   ],
   "date": "2026-12-06"
 }

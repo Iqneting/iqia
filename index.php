@@ -203,7 +203,7 @@ function watchPdf(el,job,animate=true){
   function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?'✓ Investigación terminada y guardada.':'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
   if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
   if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);completed();return;}
-  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported]);
+  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported,j.background?.job_worker_active]);
   if(signature===w.lastView)return;w.lastView=signature;
   const steps=pdfWorkflow(j),done=steps.filter(s=>s.state==='done').length,card=workNode('div','work-card');
   card.setAttribute('aria-label',j.output==='text'?'Avance de investigación':'Avance del documento PDF');
@@ -219,7 +219,7 @@ function watchPdf(el,job,animate=true){
   }
   const footer=workNode('div','work-footer');footer.append(workNode('strong','',done+' de '+steps.length+' etapas completadas'),workNode('span','','Avance guardado'));
   card.append(track,list,footer);
-  if(j.status!=='failed')card.append(workNode('div','work-meta',j.background?.cron_recent?'Trabajador del servidor activo · puedes cambiar de pantalla.':j.background?.detach_supported?'Ejecución separada disponible · avance guardado.':'Avance guardado · ejecución independiente aún no confirmada.'));
+  if(j.status!=='failed')card.append(workNode('div','work-meta',j.background?.job_worker_active?'Este trabajo tiene un ejecutor activo · puedes cambiar de pantalla.':j.background?.cron_recent?'Servicio del servidor disponible · esperando ejecución del trabajo.':j.background?.detach_supported?'Ejecución separada disponible · avance guardado.':'Avance guardado · ejecución independiente aún no confirmada.'));
   if(j.status==='queued'&&j.error)card.append(workNode('div','work-warning',j.error));
   if(w.errors)card.append(workNode('div','work-warning','Conexión interrumpida. Consultando el último avance guardado…'));
   if(j.status==='failed'){
@@ -234,7 +234,7 @@ function watchPdf(el,job,animate=true){
   try{
    const next=await pdfCall(id);w.job=next;w.errors=0;display();
    const bg=next.background||{},age=Number(next.age_seconds||0);
-   const recover=!bg.cron_recent&&((next.status==='queued'&&(!bg.detach_supported||age>=12))||(next.status==='running'&&age>=150));
+   const recover=!bg.job_worker_active&&((next.status==='queued'&&age>=(!bg.cron_recent&&!bg.detach_supported?0:12))||(next.status==='running'&&age>=150));
    if(!document.hidden&&!w.stopped&&!w.active&&!next.retry_wait&&recover&&Date.now()-w.lastKick>=10000){
     w.active=true;w.lastKick=Date.now();
     void pdfCall(id,'kick').catch(()=>{if(!w.stopped){w.errors++;display();}}).finally(()=>{w.active=false;});

@@ -19,7 +19,7 @@ try{
         $q=$db->query("SELECT id,company_id,user_id FROM iqia_pdf_jobs WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 5");
         foreach($q->fetchAll() as $j){
             try{$cid=(int)$j['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
-                $r=iqia_background_run($db,$cid,(int)$j['user_id'],(int)$j['id'],'pdf',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',65);
+                $r=iqia_background_run($db,$cid,(int)$j['user_id'],(int)$j['id'],'pdf',$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',170);
                 if(($r['status']??'')==='failed')$errors++;
                 if(empty($r['busy']))break;
             }catch(Throwable $e){$errors++;error_log('Straipy scheduler PDF: '.get_class($e));}

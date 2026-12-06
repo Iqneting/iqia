@@ -79,8 +79,10 @@ ok($j['status']==='completed'&&str_contains($j['result_text'],'presupuesto de bÃ
 require_once __DIR__.'/../background-worker.php';
 $count=0;$v=iqia_background_drain(function()use(&$count){return ['status'=>++$count<4?'queued':'completed'];});
 ok($count===4&&$v['status']==='completed','server drains successive checkpoints without browser');
-$count=0;$v=iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued','retry_wait'=>8];});
-ok($count===1&&$v['retry_wait']===8,'background drain respects backoff');
+$count=0;$waited=0;$v=iqia_background_drain(function()use(&$count){return ++$count===1?['status'=>'queued','retry_wait'=>8,'error'=>'temporary']:['status'=>'completed'];},12,240,function($n)use(&$waited){$waited+=$n;});
+ok($count===2&&$waited===9&&$v['status']==='completed','background drain owns retry after backoff');
+$count=0;$v=iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued','retry_wait'=>8];},12,1,fn()=>throw new LogicException('must preserve time budget'));
+ok($count===1&&$v['retry_wait']===8,'background retry waits for another worker when deadline insufficient');
 $count=0;$v=iqia_background_drain(function()use(&$count){$count++;return ['busy'=>true,'status'=>'running'];});
 ok($count===1&&!empty($v['busy']),'background drain avoids competing worker');
 $count=0;iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued'];},3);
@@ -97,3 +99,8 @@ $called=0;$j=iqia_background_drain(function()use($db,$j,$fixture,&$called){
  });
 });
 ok($j['status']==='completed'&&$called===3&&str_contains($j['result_text'],'sin navegador'),'full durable job completes via one server drain');
+
+$bgLock=iqia_background_lock(1,11,$j['id'],'pdf');
+$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$bgLock]);ok((int)$q->fetchColumn()===1,'fixture acquires job worker lock');
+try{ok(iqia_background_job_health($db,1,11,$j['id'],'pdf')['job_worker_active'],'job worker active separately from cron heartbeat');}finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$bgLock]);}
+ok(!iqia_background_job_health($db,1,11,$j['id'],'pdf')['job_worker_active'],'job worker released');

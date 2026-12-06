@@ -15,21 +15,44 @@ function iqia_background_health(PDO $db): array {
     return ['cron_recent'=>$age!==null&&$age<=420,'cron_age_seconds'=>$age,'detach_supported'=>iqia_background_finish()!==null];
 }
 /** Successive durable checkpoints, using existing per-job locks and bounded calls. */
-function iqia_background_drain(callable $step,int $maxSteps=12,int $seconds=170): array {
-    $start=microtime(true);$last=[];
-    for($i=0;$i<max(1,min(12,$maxSteps));$i++){
-        if($i>0&&microtime(true)-$start>=max(1,min(240,$seconds)))break;
+function iqia_background_drain(callable $step,int $maxSteps=12,int $seconds=240,?callable $pause=null): array {
+    $start=microtime(true);$last=[];$budget=max(1,min(240,$seconds));$limit=max(1,min(12,$maxSteps));
+    $pause=$pause??static fn(int $n)=>sleep($n);
+    for($i=0;$i<$limit;$i++){
+        if($i>0&&microtime(true)-$start>=$budget)break;
         $last=$step();
-        if(!empty($last['busy'])||($last['status']??'')!=='queued'||!empty($last['retry_wait'])||!empty($last['error'])||!empty($last['error_message']))break;
+        if(!empty($last['busy'])||($last['status']??'')!=='queued')break;
+        $wait=(int)($last['retry_wait']??0);
+        // A transient retry is owned by the same worker, not by the browser or the next cron.
+        if($wait>0){
+            $wait=min(9,$wait+1);
+            if($i+1>=$limit||$budget-(microtime(true)-$start)<=$wait)break;
+            $pause($wait);
+            continue;
+        }
+        if(!empty($last['error'])||!empty($last['error_message']))break;
     }
     return $last;
 }
-function iqia_background_run(PDO $db,int $cid,int $uid,int $id,string $kind,string $key,string $model='gpt-6.2-astra',int $seconds=170): array {
+function iqia_background_lock(int $cid,int $uid,int $id,string $kind): string {
+    return 'iqia_bg_'.substr(hash('sha256',$kind.':'.$cid.':'.$uid.':'.$id),0,40);
+}
+function iqia_background_job_health(PDO $db,int $cid,int $uid,int $id,string $kind): array {
+    $h=iqia_background_health($db);
+    $q=$db->prepare('SELECT IS_FREE_LOCK(?)');$q->execute([iqia_background_lock($cid,$uid,$id,$kind)]);
+    $h['job_worker_active']=(int)$q->fetchColumn()===0;
+    return $h;
+}
+function iqia_background_run(PDO $db,int $cid,int $uid,int $id,string $kind,string $key,string $model='gpt-6.2-astra',int $seconds=240): array {
     if(!in_array($kind,['pdf','task'],true))throw new LogicException('background_kind');
     $step=$kind==='pdf'
       ?static fn()=>iqia_pdf_job_step($db,$cid,$uid,$id,$key)
       :static fn()=>iqia_task_step($db,$cid,$uid,$id,$key,$model);
-    return iqia_background_drain($step,12,$seconds);
+    $lock=iqia_background_lock($cid,$uid,$id,$kind);
+    $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);
+    if((int)$q->fetchColumn()!==1)return ['status'=>'running','busy'=>true];
+    try{return iqia_background_drain($step,12,$seconds);}
+    finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
 }
 /** Only after authorization, HTTP response finalization and release of session/chat locks. */
 function iqia_background_after_response(PDO $db,int $cid,int $uid,int $id,string $kind,string $key,string $model='gpt-6.2-astra'): void {

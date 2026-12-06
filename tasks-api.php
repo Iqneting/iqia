@@ -13,7 +13,7 @@ try{
     iqia_tasks_schema($db);
     if($_SERVER['REQUEST_METHOD']==='GET'){
         $id=(int)($_GET['id']??0);
-        if($id>0){$t=iqia_task_get($db,$cid,$uid,$id);if(!$t)task_json(['error'=>'Tarea no disponible.'],404);task_json(['task'=>$t,'background'=>iqia_background_health($db)]);}
+        if($id>0){$t=iqia_task_get($db,$cid,$uid,$id);if(!$t)task_json(['error'=>'Tarea no disponible.'],404);task_json(['task'=>$t,'background'=>iqia_background_job_health($db,$cid,$uid,$id,'task')]);}
         task_json(['tasks'=>iqia_task_list($db,$cid,$uid),'background'=>iqia_background_health($db)]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')task_json(['error'=>'Método no permitido.'],405);
@@ -37,9 +37,15 @@ try{
         $t=iqia_task_get($db,$cid,$uid,$id);if(!$t)task_json(['error'=>'Tarea no disponible.'],404);
         if(!in_array($t['status'],['queued','running'],true))task_json(['task'=>$t]);
         $finish=iqia_background_finish();
-        if($action==='kick'&&$finish&&$t['status']==='queued'){
+        if($action==='kick'&&$finish){
+            if(iqia_background_job_health($db,$cid,$uid,$id,'task')['job_worker_active'])task_json(['task'=>$t,'background'=>iqia_background_job_health($db,$cid,$uid,$id,'task')]);
             ignore_user_abort(true);echo json_encode(['task'=>$t,'detached'=>true]);$finish();
             iqia_background_after_response($db,$cid,$uid,$id,'task',$key,$model);exit;
+        }
+        if($action==='kick'){
+            ignore_user_abort(true);@set_time_limit(330);
+            iqia_background_run($db,$cid,$uid,$id,'task',$key,$model);
+            task_json(['task'=>iqia_task_get($db,$cid,$uid,$id),'background'=>iqia_background_job_health($db,$cid,$uid,$id,'task')]);
         }
         ignore_user_abort(true);@set_time_limit(120);
         task_json(['task'=>iqia_task_step($db,$cid,$uid,$id,$key,$model)]);
