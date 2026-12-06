@@ -1,6 +1,6 @@
 {
-  "version": "0.3.25",
-  "release": "straipy-semantic-core",
+  "version": "0.3.26",
+  "release": "straipy-adaptive-research",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -71,7 +71,12 @@
     "emerald-sparkle-animation",
     "semantic-routing-authority",
     "semantic-review-selection",
-    "safe-contextual-fallback"
+    "safe-contextual-fallback",
+    "semantic-evidence-gate",
+    "adaptive-research-rounds",
+    "unified-chat-external-decision-flow",
+    "persisted-research-summary",
+    "bounded-autonomous-research"
   ],
   "date": "2026-12-06"
 }

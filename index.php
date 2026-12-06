@@ -188,7 +188,7 @@ async function pdfCall(id,action=null){
 }
 function pdfWorkflow(j){
  const phase=j.phase||j.stage,text=j.output==='text',steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];
- if(j.research_required||phase==='research')steps.push({key:'research',name:'Investigación y análisis',note:(j.batches_total>1?j.batches_done+' de '+j.batches_total+' bloques de búsqueda · ':'')+(j.sources_count?j.sources_count+' referencias guardadas.':'Buscando información pertinente.')});
+ if(j.research_required||phase==='research')steps.push({key:'research',name:'Investigación y análisis',note:(j.adaptive_research?(j.batches_done?j.batches_done+' rondas realizadas · ':''):(j.batches_total>1?j.batches_done+' de '+j.batches_total+' bloques de búsqueda · ':''))+(j.sources_count?j.sources_count+' referencias guardadas.':'Buscando información pertinente.')});
  if(text)steps.push({key:'design',name:'Síntesis y respuesta',note:'Contrastando hallazgos y redactando la respuesta.'});else steps.push({key:'design',name:'Diseño de la presentación',note:j.pages_requested?'Estructurando '+j.pages_requested+(j.pages_requested===1?' página.':' páginas.'):'Organizando el contenido y la presentación.'});
  if(!text){if(j.image_requested)steps.push({key:'image',name:'Ilustración con IA',note:'Creando una imagen conceptual.'});steps.push({key:'render',name:'Generación y guardado',note:'Construyendo el archivo PDF descargable.'});}
  const pos=steps.findIndex(s=>s.key===phase);

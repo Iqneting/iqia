@@ -36,9 +36,9 @@ function iqia_core_plan(string $key,string $model,string $msg,array $history,arr
     $default=['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'reasoning','review'=>false,'semantic'=>false];
     if(!empty($route['no_web']))return ['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'reasoning','review'=>false,'semantic'=>false];
     // Keep explicit task and PDF permissions in the application, not in model output.
-    $recent=[];foreach(array_slice($history,0,6) as $row){
+    $recent=[];foreach(array_slice($history,0,12) as $row){
         if(!in_array($row['role']??'',['user','assistant'],true)||!is_string($row['content']??null))continue;
-        $recent[]=['role'=>$row['role'],'content'=>function_exists('mb_strcut')?mb_strcut($row['content'],0,1400,'UTF-8'):substr($row['content'],0,1400)];
+        $recent[]=['role'=>$row['role'],'content'=>function_exists('mb_strcut')?mb_strcut($row['content'],0,2400,'UTF-8'):substr($row['content'],0,2400)];
     }
     $fields=['external'=>['type'=>'boolean'],'subject'=>['type'=>'string'],'clarify'=>['type'=>'boolean'],'mode'=>['type'=>'string','enum'=>['quick','reasoning','edit','research','decision']],'review'=>['type'=>'boolean']];
     $p=['model'=>$model,'store'=>false,'reasoning'=>['effort'=>'medium'],'max_output_tokens'=>2000,
@@ -46,7 +46,7 @@ function iqia_core_plan(string $key,string $model,string $msg,array $history,arr
         'input'=>json_encode(['current'=>$msg,'recent_newest_first'=>$recent],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE),
         'text'=>['format'=>['type'=>'json_schema','name'=>'research_intent','strict'=>true,'schema'=>['type'=>'object','properties'=>$fields,'required'=>array_keys($fields),'additionalProperties'=>false]]]];
     try{
-        $call=$provider??'iqia_response_call';$r=$call($key,$p,null,18);
+        $call=$provider??'iqia_response_call';$r=$call($key,$p,null,40);
         if(($r['status']??'')==='completed'){
             $v=json_decode(iqia_result_text($r),true);
             if(is_array($v)&&is_bool($v['external']??null)&&is_bool($v['clarify']??null)&&is_string($v['subject']??null)&&in_array($v['mode']??null,['quick','reasoning','edit','research','decision'],true)&&is_bool($v['review']??null)){

@@ -54,3 +54,24 @@ ok($j['phase']==='render'&&$j['status']==='queued','image saved before rendering
 $j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=>throw new LogicException('no model call'),fn()=>throw new LogicException('no repeat image'));
 ok($j['status']==='completed','illustrated PDF saved');
 $q->execute([$j['artifact']['id']]);ok(str_contains($q->fetchColumn(),'/Subtype /Image'),'image embedded in private artifact');
+
+$msg4='Me ofrecieron participar en un negocio desconocido. Qué harías?';$p4=$payload;$p4['input']=[['role'=>'user','content'=>$msg4]];
+$spec4=['output'=>'text','pages'=>0,'landscape'=>false,'adaptive_research'=>true,'research_subject'=>'Negocio público de prueba, México'];
+$j=iqia_pdf_job_create($db,1,11,101,$msg4,str_repeat('e',32),$p4,$spec4,true);$id4=$j['id'];
+$j=iqia_pdf_job_step($db,1,11,$id4,'fixture',fn()=> $fixture('Pista comercial',[['type'=>'url_citation','url'=>'https://example.org/pista','title'=>'Pista']]));
+ok($j['stage']==='research'&&$j['batches_done']===1&&$j['sources_count']===1,'adaptive search persists before assessment');
+$j=iqia_pdf_job_step($db,1,11,$id4,'fixture',function($k,$p)use($fixture){ok(!isset($p['tools'])&&is_string($p['input']),'assessment is public-only and does not repeat paid search');return $fixture(json_encode(['decision'=>'continue','next_subject'=>'Registro público del negocio de prueba','limitations'=>'Identidad sin confirmar']));});
+ok($j['stage']==='research'&&$j['batches_done']===1,'model chooses additional round');
+$j=iqia_pdf_job_step($db,1,11,$id4,'fixture',function($k,$p)use($fixture){ok($p['input'][0]['content']==='Registro público del negocio de prueba','model chooses next public query');return $fixture('Registro consultado',[['type'=>'url_citation','url'=>'https://example.org/registro','title'=>'Registro']]);});
+$j=iqia_pdf_job_step($db,1,11,$id4,'fixture',fn()=> $fixture(json_encode(['decision'=>'blocked','next_subject'=>'','limitations'=>'No hay cuentas públicas verificadas'])));
+ok($j['stage']==='design'&&$j['batches_done']===2,'model stops on public evidence limitation');
+$j=iqia_pdf_job_step($db,1,11,$id4,'fixture',fn()=> $fixture('Resultado condicionado.'));
+ok($j['status']==='completed'&&$j['sources_count']===2&&$j['batches_done']===2&&str_contains($j['result_text'],'No hay cuentas públicas verificadas'),'completed answer retains evidence count and limitation');
+$j=iqia_pdf_job_create($db,1,11,101,$msg4,str_repeat('f',32),$p4,$spec4,true);$id5=$j['id'];
+for($i=0;$i<3;$i++){
+    $j=iqia_pdf_job_step($db,1,11,$id5,'fixture',fn()=> $fixture('Sin resultados citados'));
+    $j=iqia_pdf_job_step($db,1,11,$id5,'fixture',fn()=> $fixture(json_encode(['decision'=>'continue','next_subject'=>'Otra consulta pública','limitations'=>'Evidencia incompleta'])));
+}
+ok($j['stage']==='design'&&$j['batches_done']===3,'hard bound prevents endless model loop');
+$j=iqia_pdf_job_step($db,1,11,$id5,'fixture',fn()=> $fixture('No hay base verificable.'));
+ok($j['status']==='completed'&&str_contains($j['result_text'],'presupuesto de búsqueda'),'bounded incomplete research clearly labeled');

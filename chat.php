@@ -121,10 +121,11 @@ try {
         if($route['tools'])$payload['tools']=$route['tools'];
         if($stream)iqia_emit(['type'=>'stage','text'=>'Analizando tu solicitud']);
         $pdfSpec=iqia_pdf_intent($msg);
-        $textResearch=$pdfSpec===null&&$route['mode']==='research'&&!empty($route['tools'])&&empty($route['decision']);
+        $textResearch=$pdfSpec===null&&!empty($route['tools']);
         if(!$plan['clarify']&&($pdfSpec!==null||$textResearch)){
             if($textResearch)$pdfSpec=['output'=>'text','pages'=>0,'landscape'=>false];
             $pdfSpec['research_subject']=$plan['subject'];
+            $pdfSpec['adaptive_research']=!empty($route['tools']);
             iqia_pdf_jobs_schema($db);
             $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
