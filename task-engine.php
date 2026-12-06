@@ -22,12 +22,25 @@ function iqia_tasks_schema(PDO $db): void {
         FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
-function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true,string $privateContext='',array $attachmentReread=[]): int {
+function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true,string $privateContext='',array $attachmentReread=[],?array $chatPlan=null): int {
     $objective=trim($objective);
     if($objective===''||strlen($objective)>16000||!preg_match('/^[a-f0-9]{32}$/D',$requestKey))throw new DomainException('Solicitud inválida.');
     $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);
     if($existing=$q->fetchColumn())return (int)$existing;
     $context=['adaptive_execution'=>$adaptive];if($privateContext!=='')$context['private_documents']=$privateContext;if($attachmentReread)$context['attachment_reread_ids']=$attachmentReread;
+    // Chat already resolved the public subject and depth with the full conversation.
+    // Direct API submissions and historical tasks still plan inside the worker.
+    if($chatPlan!==null && iqia_core_background_objective($chatPlan)===$objective){
+        $external=!empty($chatPlan['external']);
+        $subject=$chatPlan['subject']??'';
+        if(!$external || iqia_core_safe_subject($subject)){
+            $context['public_work']=[
+                'route'=>['external'=>$external,'subject'=>$external?$subject:'','execution_profile'=>$chatPlan['execution_profile']],
+                'ready'=>!$external,
+                'evidence'=>[]
+            ];
+        }
+    }
     try{$context['learned']=iqia_learning_relevant($db,$cid,$uid,$objective);}catch(Throwable $e){}
     try{$context['explicit']=iqia_memory_context($db,$cid,$uid,$objective);}catch(Throwable $e){}
     if($recent)$context['recent']=iqia_context_rows(array_reverse($recent),12000,12);

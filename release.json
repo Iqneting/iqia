@@ -1,6 +1,6 @@
 {
-  "version": "0.3.37",
-  "release": "straipy-semantic-delivery-authority",
+  "version": "0.3.38",
+  "release": "straipy-economic-audit",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -130,7 +130,10 @@
     "semantic-delivery-intent",
     "explicit-delegation-authority",
     "cancel-and-answer",
-    "legacy-conversation-repair"
+    "legacy-conversation-repair",
+    "shared-chat-worker-routing",
+    "atomic-job-receipts",
+    "learning-retry-backoff"
   ],
   "date": "2026-12-06"
 }

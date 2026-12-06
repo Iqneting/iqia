@@ -94,3 +94,31 @@ $steps=[];$target=static function($k,$p,$stage)use(&$steps){
 };
 for($i=0;$i<5;$i++)$t=iqia_task_step($db,1,11,$id8,'fixture','fixture',$target);
 checkTask($steps===['plan','route','research','execute','review']&&$t['status']==='completed','task public lookup avoids redundant assessment');
+
+// Same delegated objective, same provider responses, with and without the chat checkpoint.
+$objective='Localiza el domicilio público de prueba';
+$plan=['semantic'=>true,'delivery'=>'background','background_authority'=>'current_user',
+       'task_objective'=>$objective,'external'=>true,'subject'=>'Domicilio de comercio de prueba México','execution_profile'=>'lookup'];
+foreach(['original'=>null,'optimized'=>$plan] as $variant=>$checkpoint){
+    $steps=[];
+    $tokens=['input'=>0,'output'=>0];
+    $meter=function($key,$payload,$stage)use($target,&$tokens){
+        $reply=$target($key,$payload,$stage);
+        // Deterministic simulated token accounting. Includes schema and instructions.
+        $tokens['input']+=(int)ceil(strlen(json_encode($payload,JSON_UNESCAPED_UNICODE))/4);
+        $tokens['output']+=(int)ceil(strlen(iqia_result_text($reply))/4);
+        return $reply;
+    };
+    $job=iqia_task_create($db,1,11,$objective,bin2hex(random_bytes(16)),[],true,'',[],$checkpoint);
+    for($i=0;$i<8;$i++){
+        $result=iqia_task_step($db,1,11,$job,'fixture','fixture',$meter);
+        if($result['status']==='completed')break;
+    }
+    checkTask($result['status']==='completed'&&str_contains($result['result'],'https://example.org/address'),'economic fixture completed '.$variant);
+    $report[$variant]=['steps'=>$steps,'tokens'=>$tokens,'result'=>$result['result']];
+}
+checkTask($report['original']['result']===$report['optimized']['result'] &&
+    $report['original']['steps']===['plan','route','research','execute','review'] &&
+    $report['optimized']['steps']===['plan','research','execute','review'] &&
+    $report['optimized']['tokens']['input']<$report['original']['tokens']['input'],'same reviewed output and evidence with one fewer paid operation');
+echo 'ECONOMY_FIXTURE '.json_encode($report,JSON_UNESCAPED_UNICODE).PHP_EOL;

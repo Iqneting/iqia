@@ -111,7 +111,7 @@ try {
             
             $db->beginTransaction();
             $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$existing=(int)$q->fetchColumn();
-            $taskId=iqia_task_create($db,$cid,$uid,$objective,$requestKey,$input,true,$privateContext,$reread);
+            $taskId=iqia_task_create($db,$cid,$uid,$objective,$requestKey,$recent['input'],true,$privateContext,$reread,$plan);
             $task=iqia_task_get($db,$cid,$uid,$taskId);if(!$task)throw new RuntimeException('task_not_persisted');
             $states=['queued'=>'en cola','running'=>'en curso','completed'=>'terminada','failed'=>'con error','cancelled'=>'cancelada'];
             $answer='Tarea #'.$taskId.' registrada: '.$task['objective']."\nEstado: ".($states[$task['status']]??$task['status']).".\nPuedes consultar su avance en Tareas. El trabajador del servidor procesa planificación, investigación permitida y resultados de texto; no ejecuta pagos, envíos ni cambios externos.";
@@ -119,7 +119,6 @@ try {
                 $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
                 $q->execute([$cid,$conv,'user',$msg]);iqia_attachment_bind($db,$cid,$uid,$conv,(int)$db->lastInsertId(),$uploadIds);$q->execute([$cid,$conv,'assistant',$answer]);
             }
-            $db->commit();
             $out=['answer'=>$answer,'saved'=>true,'task_id'=>$taskId,'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
         }else{
         $pdfSpec=iqia_pdf_resolve($msg,$plan);
@@ -164,8 +163,8 @@ try {
             if($experiences)$input[]=['role'=>'user','content'=>'Resultados de experiencias reportados por el usuario, no verificados independientemente ni necesariamente causales: '.json_encode($experiences,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)];
         }
         $instruction.=' Esta aplicación sí genera PDF descargables mediante un flujo persistente. Los mensajes anteriores pueden mencionar capacidades obsoletas. No afirmes haber creado un PDF sin confirmación del sistema ni recomiendes copiar HTML como sustituto. Si se pregunta por un documento anterior, usa el estado real suministrado por el sistema; si falta el estado, explica el bloqueo concreto; no obligues al usuario a repetir una instrucción ya conocida.';
-        if($route['mode']!=='quick'){
-            try{$q=$db->prepare('SELECT id FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$jid=(int)$q->fetchColumn();if($jid)$input[]=['role'=>'user','content'=>'Estado verificado por la aplicación del último trabajo PDF: '.json_encode(iqia_pdf_job_get($db,$cid,$uid,$jid),JSON_UNESCAPED_UNICODE)];}catch(PDOException $e){}
+        if($route['mode']!=='quick' && $scope!=='self_contained'){
+            try{$q=$db->prepare('SELECT id FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$jid=(int)$q->fetchColumn();if($jid){$jobStatus=iqia_pdf_job_get($db,$cid,$uid,$jid);if(in_array($jobStatus['result_text']??null,array_column($input,'content'),true))unset($jobStatus['result_text']);$input[]=['role'=>'user','content'=>'Estado verificado por la aplicación del último trabajo PDF: '.json_encode($jobStatus,JSON_UNESCAPED_UNICODE)];}}catch(PDOException $e){}
         }
         $instruction.=' Entrega el resultado solicitado directamente en esta conversación, sin derivarlo a tareas ni prometer acciones futuras. El turno actual prevalece sobre decisiones de formato o delegación de turnos anteriores. Si los mensajes anteriores contienen un acuse de registro de tarea, no lo confundas con el resultado solicitado.';
         if($stopped)$instruction.=' El servidor confirma la detención de estos trabajos: '.implode(', ',$stopped).'. Menciónalo brevemente sólo si aporta contexto y entrega también el resultado solicitado.';
@@ -188,6 +187,7 @@ try {
             $pdfSpec['no_auto_escalation']=$route['execution_profile']!=='deep';
             iqia_pdf_jobs_schema($db);
             
+            $db->beginTransaction();
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
             if($artifact){$out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false];}
             else{
@@ -221,11 +221,15 @@ try {
         if($remembered)$answer.="\n\n[Dato guardado en tu memoria de Straipy.]";
         $q->execute([$cid,$conv,'assistant',$answer]);
         $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
+        if($stopped)$out['cancelled_work']=$stopped;
         iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);$db->commit();
         }
         }
         if($stopped)$out['cancelled_work']=$stopped;
-        if(!empty($out['saved'])&&(isset($out['task_id'])||isset($out['pdf_job'])||isset($out['artifact'])))iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);
+        if($db->inTransaction()){
+            iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);
+            $db->commit();
+        }
     }
 }catch(DomainException $e){$out=['error'=>$e->getMessage()];$status=422;}
 catch(Throwable $e){$diagnostic=iqia_response_diagnostic($e);$out=['error'=>'No se pudo completar la operación. '.$diagnostic];$status=503;error_log('IQIA chat: '.$diagnostic);}

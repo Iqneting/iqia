@@ -20,6 +20,12 @@ function iqia_learning_schema(PDO $db): void {
         PRIMARY KEY(company_id,user_id),
         FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS iqia_learning_retry (
+        company_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,
+        failures INT UNSIGNED NOT NULL,retry_after DATETIME NOT NULL,
+        PRIMARY KEY(company_id,user_id)
+    ) ENGINE=InnoDB");
+
 }
 function iqia_learning_context(PDO $db,int $cid,int $uid): array {
     $q=$db->prepare("SELECT f.fact_key,f.category,f.fact,f.state,f.source_message_id
@@ -133,11 +139,26 @@ function iqia_learning_process(PDO $db,int $cid,int $uid,string $key,string $mod
     try{
         iqia_learning_schema($db);$count=0;
         // The same gate protects scheduler, legacy worker and HTTP entrypoint under one user lock.
-        if(!iqia_learning_due($db,$cid,$uid))return ['ok'=>true,'learned_records'=>0,'pending'=>iqia_learning_pending($db,$cid,$uid),'deferred'=>true];
+        $retry=$db->prepare('SELECT failures,retry_after>UTC_TIMESTAMP() waiting FROM iqia_learning_retry WHERE company_id=? AND user_id=?');
+        $retry->execute([$cid,$uid]);
+        $previous=$retry->fetch();
+        if(!empty($previous['waiting'])||!iqia_learning_due($db,$cid,$uid))return ['ok'=>true,'learned_records'=>0,'pending'=>iqia_learning_pending($db,$cid,$uid),'deferred'=>true];
         iqia_budget_trace_set(bin2hex(random_bytes(16)),$uid,'learning');
         for($i=0;$i<max(1,min(4,$batches));$i++){
             if(!iqia_learning_due($db,$cid,$uid))break;
-            $count+=iqia_learning_run($db,$cid,$uid,$key,$model);
+            try{
+                $count+=iqia_learning_run($db,$cid,$uid,$key,$model);
+            }catch(Throwable $error){
+                $failures=min(10,1+(int)($previous['failures']??0));
+                $seconds=min(86400,300*(2**($failures-1)));
+                $save=$db->prepare('INSERT INTO iqia_learning_retry VALUES (?,?,?,TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP())) ON DUPLICATE KEY UPDATE failures=VALUES(failures),retry_after=VALUES(retry_after)');
+                $save->execute([$cid,$uid,$failures,$seconds]);
+                throw $error;
+            }
+            if($previous){
+                $db->prepare('DELETE FROM iqia_learning_retry WHERE company_id=? AND user_id=?')->execute([$cid,$uid]);
+                $previous=false;
+            }
         }
         return ['ok'=>true,'learned_records'=>$count,'pending'=>iqia_learning_pending($db,$cid,$uid)];
     }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}

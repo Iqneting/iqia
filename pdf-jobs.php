@@ -57,14 +57,15 @@ function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,str
     if($spec['execution_profile']==='lookup'){$spec['adaptive_research']=false;$spec['batches_total']=1;}
     $spec['adaptive_research']=$research&&!empty($spec['adaptive_research'])&&iqia_core_safe_subject($spec['research_subject']??'');
     $spec['batches_total']=$research?($spec['adaptive_research']?3:max(1,min(3,(int)($spec['batches_total']??iqia_research_batch_count($msg,(int)($spec['pages']??0)))))):0;
-    $db->beginTransaction();
+    $ownsTransaction=!$db->inTransaction();
+    if($ownsTransaction)$db->beginTransaction();
     try{
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
         $q->execute([$cid,$conv,'user',$msg]);if($attachmentIds){require_once __DIR__.'/attachments.php';iqia_attachment_bind($db,$cid,$uid,$conv,(int)$db->lastInsertId(),$attachmentIds);}$q->execute([$cid,$conv,'assistant',($spec['output']??'pdf')==='text'?(($spec['execution_profile']??'')==='lookup'?'Consultando información actual.':'Investigación en preparación.'):'Documento PDF en preparación.']);$mid=(int)$db->lastInsertId();
         $q=$db->prepare('INSERT INTO iqia_pdf_jobs(company_id,user_id,message_id,request_key,request_hash,payload_json,spec_json,stage,evidence_json) VALUES (?,?,?,?,?,?,?,?,?)');
-        $q->execute([$cid,$uid,$mid,$requestKey,hash('sha256',$msg),json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($spec,JSON_THROW_ON_ERROR),$research?'research':'design',$initialEvidence?json_encode($initialEvidence,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE):null]);$id=(int)$db->lastInsertId();$db->commit();
+        $q->execute([$cid,$uid,$mid,$requestKey,hash('sha256',$msg),json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($spec,JSON_THROW_ON_ERROR),$research?'research':'design',$initialEvidence?json_encode($initialEvidence,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE):null]);$id=(int)$db->lastInsertId();if($ownsTransaction)$db->commit();
         return iqia_pdf_job_get($db,$cid,$uid,$id);
-    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+    }catch(Throwable $e){if($ownsTransaction&&$db->inTransaction())$db->rollBack();throw $e;}
 }
 function iqia_pdf_job_history(PDO $db,int $cid,int $uid,array $messages): array {
     if(!$messages)return $messages;
