@@ -1,6 +1,6 @@
 {
-  "version": "0.3.36",
-  "release": "straipy-inline-progress",
+  "version": "0.3.37",
+  "release": "straipy-semantic-delivery-authority",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -126,7 +126,11 @@
     "durable-stop-button",
     "nonblocking-inline-thinking",
     "reduced-motion-progress",
-    "real-stage-transition"
+    "real-stage-transition",
+    "semantic-delivery-intent",
+    "explicit-delegation-authority",
+    "cancel-and-answer",
+    "legacy-conversation-repair"
   ],
   "date": "2026-12-06"
 }

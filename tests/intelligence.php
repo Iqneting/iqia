@@ -110,5 +110,22 @@ check($r['execution_profile']==='targeted'&&$r['tools'][0]['search_context_size'
 $p=array_replace($lookupPlan,['context_scope'=>'relevant']);
 check(iqia_core_apply_plan(iqia_route('',$c),$p,$c)['execution_profile']==='lookup','resolved public follow-up can use direct lookup');
 $catalog=[['target'=>'pdf:12','objective'=>'Investigación previa','status'=>'running']];
-$p=iqia_core_plan('fixture','fixture','Detén eso',[],iqia_route('Detén eso',$c),$semanticFixture(array_replace($lookupPlan,['cancel_targets'=>['pdf:12','task:666']])),[],$catalog);
+$p=iqia_core_plan('fixture','fixture','Detén eso',[],iqia_route('Detén eso',$c),$semanticFixture(array_replace($lookupPlan,['cancel_targets'=>['pdf:12','task:666'],'delivery'=>'cancel_only'])),[],$catalog);
 check($p['cancel_targets']===['pdf:12']&&!$p['external'],'semantic stop restricted to owner catalog and no web');
+
+$ordinary=['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'reasoning','review'=>false,'task_objective'=>'Preparar listado de gastos','delivery'=>'conversation','background_authority'=>'none','background_message_id'=>0,'artifact'=>'none'];
+$historyIntent=[['id'=>402,'role'=>'assistant','content'=>'Tarea #5 registrada: Preparar listado.'],['id'=>401,'role'=>'user','content'=>'Dame un listado cronológico.'],['id'=>400,'role'=>'user','content'=>'Déjalo trabajando independientemente.']];
+foreach(['Quiero un listado cronológico de los gastos','Ordena las cifras','Haz un análisis exhaustivo','Please prepare a report here','Dame una propuesta creativa'] as $phrase){
+ $p=iqia_core_plan('fixture','fixture',$phrase,$historyIntent,iqia_route($phrase,$c),$semanticFixture($ordinary));
+ check(iqia_core_background_objective($p)===null&&$p['task_objective']==='','objective alone cannot authorize delegation');
+}
+foreach([['delivery'=>'background'],['delivery'=>'background','background_authority'=>'confirmed_prior_user','background_message_id'=>402],['delivery'=>'background','background_authority'=>'confirmed_prior_user','background_message_id'=>999]] as $change){
+ $p=iqia_core_plan('fixture','fixture','Continuemos',$historyIntent,iqia_route('Continuemos',$c),$semanticFixture(array_replace($ordinary,$change)));
+ check(iqia_core_background_objective($p)===null,'missing or invalid authority cannot create task');
+}
+foreach([['delivery'=>'background','background_authority'=>'current_user'],['delivery'=>'background','background_authority'=>'confirmed_prior_user','background_message_id'=>400]] as $change){
+ $p=iqia_core_plan('fixture','fixture','De acuerdo',$historyIntent,iqia_route('De acuerdo',$c),$semanticFixture(array_replace($ordinary,$change)));
+ check(iqia_core_background_objective($p)==='Preparar listado de gastos','authorized independent work preserved');
+}
+$p=iqia_core_plan('fixture','fixture','No es tarea, dame las direcciones aquí',$historyIntent,iqia_route('No es tarea, dame las direcciones aquí',$c),$semanticFixture(array_replace($lookupPlan,['delivery'=>'conversation','cancel_targets'=>['task:5'],'task_objective'=>'Listado'])),[],[['target'=>'task:5','status'=>'running']]);
+check($p['external']&&$p['cancel_targets']===['task:5']&&iqia_core_background_objective($p)===null,'cancellation and requested new result are independent');

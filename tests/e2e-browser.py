@@ -48,7 +48,15 @@ class Mock(BaseHTTPRequestHandler):
             elif scenario=="stop":
                 inp=json.loads(p["input"])
                 target=next(j["target"] for j in inp["active_jobs"] if j["target"].startswith("pdf:"))
-                decision.update(external=False,subject="",mode="quick",review=False,execution_profile="standard",cancel_targets=[target])
+                decision.update(external=False,subject="",mode="quick",review=False,execution_profile="standard",cancel_targets=[target],delivery="cancel_only")
+            elif scenario=="delegation":
+                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",delivery="background",background_authority="current_user",task_objective="Preparar análisis de gastos en segundo plano")
+            elif scenario=="intent_repair":
+                inp=json.loads(p["input"])
+                target=next(j["target"] for j in inp["active_jobs"] if j["target"].startswith("task:") and "análisis de gastos" in j["objective"])
+                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",delivery="conversation",background_authority="none",task_objective="Preparar listado",cancel_targets=[target])
+            elif scenario=="expense_list":
+                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",delivery="conversation",background_authority="none",task_objective="Preparar listado cronológico")
             elif scenario=="lookup":
                 decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="self_contained",reasoning_effort="low")
             elif scenario in ("attachments","attachment_recall"):
@@ -91,6 +99,9 @@ class Mock(BaseHTTPRequestHandler):
         elif "Sintetiza los hallazgos" in json.dumps(p,ensure_ascii=False):
             counts["answer"]+=1;body="Resultado integral de aceptación."
         elif scenario=="followup": body="Recuperé la información ya guardada, sin buscar de nuevo."
+        elif scenario in ("expense_list","intent_repair"):
+            assert "Entrega el resultado solicitado directamente" in p["instructions"]
+            body="1 de diciembre: boleto de prueba. 2 de diciembre: hospedaje de prueba. Total de prueba: 15080 MXN."
         elif scenario=="conversation": body="Respuesta directa de aceptación."
         else: body="[]"
         data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400},"output_tokens":100,"output_tokens_details":{"reasoning_tokens":20}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
@@ -331,6 +342,26 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
                 page.get_by_text("Trabajo detenido",exact=True).last.wait_for(timeout=10000)
                 job=context.request.get(url+f"/pdf-jobs-api.php?id={stopid}").json()["job"]
                 check(job["status"]=="cancelled" and counts["search"]==before["search"],"stop persisted without paid search")
+            # Delivery and depth are independent. Explicit delegation works; correction cancels and still answers.
+            scenario="delegation";page.locator("button.send:not([disabled])").wait_for(timeout=20000)
+            page.locator("#message").fill("Déjalo trabajando mientras salgo")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            delegated=next(x for x in events if x.get("type")=="done")
+            taskid=delegated["task_id"]
+            check(taskid>0,"explicit authorized delegation persists")
+            for kind,phrase in [("intent_repair","No es una tarea, dame el listado por aquí"),("expense_list","Ahora quiero el listado cronológico de los gastos")]:
+                scenario=kind;page.locator("button.send:not([disabled])").wait_for(timeout=20000)
+                page.locator("#message").fill(phrase)
+                with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                    page.locator("#message").press("Enter")
+                events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+                answer=next(x for x in events if x.get("type")=="done")
+                check("1 de diciembre" in answer["answer"] and "task_id" not in answer and "pdf_job" not in answer,"chat returns requested list rather than creating task")
+                if kind=="intent_repair":
+                    check("task:"+str(taskid) in answer.get("cancelled_work",[]),"correction cancels previous task and still responds")
+            check(context.request.get(url+f"/tasks-api.php?id={taskid}").json()["task"]["status"]=="cancelled","superseded task remains cancelled")
             anon=browser.new_context()
             check(anon.request.get(url+"/attachment-download.php?id="+byname["captura.png"]).status==401,"private attachment denied to unauthenticated visitor")
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
