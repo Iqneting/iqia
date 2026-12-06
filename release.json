@@ -1,6 +1,6 @@
 {
-  "version": "0.3.20",
-  "release": "straipy-durable-research-and-artifacts",
+  "version": "0.3.21",
+  "release": "straipy-visual-pdf-engine",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -56,7 +56,12 @@
     "persistent-text-research",
     "transient-recovery-backoff",
     "source-deduplication",
-    "no-repeat-synthesis"
+    "no-repeat-synthesis",
+    "adaptive-editorial-palettes",
+    "vector-data-charts",
+    "optional-ai-cover-illustration",
+    "image-checkpoint",
+    "research-syntax-regression-fix"
   ],
   "date": "2026-12-06"
 }

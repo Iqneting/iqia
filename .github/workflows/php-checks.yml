@@ -77,6 +77,17 @@ jobs:
           pdftotext /tmp/straipy-test.pdf /tmp/straipy-test.txt
           grep -q 'México' /tmp/straipy-test.txt
           pdftoppm -f 1 -l 1 -scale-to 900 -png /tmp/straipy-test.pdf /tmp/straipy-test-render
+          pdfinfo /tmp/straipy-test.pdf.premium.pdf | grep -E '^Pages:[[:space:]]+3
+
+      - name: Durable PDF jobs integration
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+        run: php tests/pdf-jobs.php
+
+          pdfimages -list /tmp/straipy-test.pdf.premium.pdf | grep -q 'image'
+          pdftoppm -f 1 -l 1 -scale-to 900 -png /tmp/straipy-test.pdf.premium.pdf /tmp/straipy-premium-render
 
       - name: Durable PDF jobs integration
         env:

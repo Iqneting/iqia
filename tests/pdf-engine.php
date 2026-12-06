@@ -25,3 +25,13 @@ $bad=$plan;$bad['pages'][0]['references']=[99];$caught=false;try{iqia_pdf_valida
 $target=getenv('IQIA_PDF_TEST_OUTPUT');if($target)file_put_contents($target,$file['pdf']);
 $portrait=iqia_pdf_render($plan,[['url'=>'https://example.org/evidence']],false);pdfCheck(substr_count($portrait,'/Type /Page /Parent')===3,'portrait preserves pages');
 echo "PDF generation checks passed.\n";
+
+$visual=$plan;$visual['palette']='warm';$visual['pages'][0]['chart']=['kind'=>'bar','title'=>'Ventas por día','unit'=>'MXN','basis'=>'estimate','source_ref'=>0,'items'=>[['label'=>'Escenario A','value'=>100],['label'=>'Escenario B','value'=>250]]];
+foreach($visual['pages'][0]['cards'] as &$vcard)$vcard['body']='Costos estimados para comparar alternativas.';unset($vcard);
+$visual=iqia_pdf_validate($visual,3,[['url'=>'https://example.org/evidence']]);
+$image='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCQAIwAAAAAD//Z';
+$premium=iqia_pdf_render($visual,[['url'=>'https://example.org/evidence']],true,$image);
+pdfCheck(str_contains($premium,'/Subtype /Image')&&str_contains($premium,'/Im1 Do')&&str_contains($premium,'250'),'embedded JPEG and vector chart');
+$portraitPremium=iqia_pdf_render($visual,[['url'=>'https://example.org/evidence']],false,$image);
+pdfCheck(substr_count($portraitPremium,'/Type /Page /Parent')===3,'premium portrait exact pages');
+if($target)file_put_contents($target.'.premium.pdf',$premium);

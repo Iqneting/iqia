@@ -44,3 +44,13 @@ ok($j['status']==='completed'&&str_contains($j['result_text'],'https://example.o
 $j=iqia_pdf_job_create($db,1,11,101,$msg2,str_repeat('c',32),$payload2,['output'=>'text','pages'=>0,'landscape'=>false],true);
 $j=iqia_pdf_job_step($db,1,11,$j['id'],'fixture',fn()=>throw new RuntimeException('response_http_429:insufficient_quota'));
 ok($j['status']==='failed'&&$j['attempts']===1,'billing failures never auto-retry');
+
+$msg3='Hazme un PDF de una página ilustrado con imágenes';$payload3=$payload;$payload3['input']=[['role'=>'user','content'=>$msg3]];
+$j=iqia_pdf_job_create($db,1,11,101,$msg3,str_repeat('d',32),$payload3,iqia_pdf_intent($msg3),false);$id3=$j['id'];$noRef=$page;$noRef['references']=[];
+$j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=> $fixture(json_encode(['title'=>'Informe visual','pages'=>[$noRef]],JSON_UNESCAPED_UNICODE)));
+ok($j['phase']==='image'&&$j['status']==='queued','illustration separate from saved design');
+$j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=>throw new LogicException('no text call'),fn()=> '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCQAIwAAAAAD//Z');
+ok($j['phase']==='render'&&$j['status']==='queued','image saved before rendering');
+$j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=>throw new LogicException('no model call'),fn()=>throw new LogicException('no repeat image'));
+ok($j['status']==='completed','illustrated PDF saved');
+$q->execute([$j['artifact']['id']]);ok(str_contains($q->fetchColumn(),'/Subtype /Image'),'image embedded in private artifact');
