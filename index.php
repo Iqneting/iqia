@@ -37,7 +37,7 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 #research-dialog{border:1px solid #e2e9e4;border-radius:22px;padding:0;width:min(760px,calc(100% - 28px));max-width:100%;max-height:88dvh;background:#fff;color:#202923;overflow:hidden;box-shadow:0 24px 80px #14271d35}#research-dialog[open]{display:flex;flex-direction:column;animation:research-enter .2s ease-out}#research-dialog::backdrop{background:#10261c66;backdrop-filter:blur(4px)}.research-open{overflow:hidden}.research-dialog-head{display:flex;gap:12px;padding:18px 20px;background:#f4faf6;border-bottom:1px solid #e1ebe4;flex:none}.research-dialog-head>div{min-width:0;flex:1}.research-dialog-head h2{font-size:19px;margin:0 0 5px;color:#19392a}.research-dialog-head p{font-size:13px;margin:0;overflow-wrap:anywhere}.research-close{width:38px;height:38px;border:1px solid #dce8df;border-radius:50%;background:#fff;color:#28543c;font-size:23px;flex:none}.research-body{padding:20px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;font-size:15px;min-height:0;flex:1}.research-body a{color:#166534}.research-body details{margin-top:18px;border-top:1px solid #e1ebe4;padding-top:12px}.research-body summary{color:#166534;font-weight:650;cursor:pointer}.research-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #e1ebe4;flex:none}.research-actions .doc-action{margin:0}
 @media(max-width:480px){#research-dialog{width:100%;max-width:100%;max-height:94dvh;margin:auto 0 0;border-radius:22px 22px 0 0}.research-card{padding:13px}.research-title{font-size:14px}.research-body{padding:16px}}
 @media(prefers-reduced-motion:reduce){.research-fresh,.research-fresh:before,.research-fresh .research-spark,#research-dialog[open]{animation:none}}
-</style>
+.attachment-list{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.attachment-list:empty{display:none}.attachment-chip{display:flex;align-items:center;gap:8px;border:1px solid #cde6d6;background:#eff9f2;color:#194b32;border-radius:12px;padding:8px 10px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.attachment-chip button{background:none;border:0;font-size:18px;color:inherit}.attachment-preview{width:42px;height:42px;object-fit:cover;border-radius:7px}.message .attachment-list{margin-top:8px}</style>
 </head>
 <body>
 <header><div class="brand">IQ<span>IA</span></div><a href="tasks.php" style="font-size:13px;color:#166534;text-decoration:none">Tareas</a><?php if($_SESSION['role']==='owner'): ?><a href="settings.php" style="font-size:13px;color:#166534;text-decoration:none">Configurar IA</a><a href="evaluation-report.php" style="font-size:13px;color:#166534;text-decoration:none">Evaluación</a><?php endif; ?><form method="post" action="login.php"><input type="hidden" name="csrf" value="<?=iqia_e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="logout"><button class="icon" type="submit" aria-label="Cerrar sesión" title="Cerrar sesión">↗</button></form></header>
@@ -48,7 +48,9 @@ main{flex:1;display:grid;place-items:center;padding:20px 18px 90px}.center{width
 <div class="thread" id="thread" role="log" aria-live="polite"></div>
 <form class="composer" id="composer">
 <textarea id="message" aria-label="Escribe una instrucción" placeholder="Escribe lo que necesitas..." maxlength="4000" rows="2"></textarea>
+<div id="attachments" class="attachment-list" aria-live="polite"></div><input id="attachment-input" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.docx,.xlsx,.pptx" hidden>
 <div class="actions">
+<button class="icon" type="button" id="attach" aria-label="Adjuntar archivos" title="Adjuntar archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 11.5l-9.5 9.5a5 5 0 01-7-7L15 3.5a3.5 3.5 0 015 5L9.5 19a1.5 1.5 0 01-2-2L17 7.5"/></svg></button>
 <button class="icon" type="button" id="voice" aria-label="Conversar por voz" title="Conversar por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
 <button class="icon send" type="submit" aria-label="Enviar mensaje" title="Enviar mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 </div></form>
@@ -261,8 +263,18 @@ function addDocumentButton(el,content){
 }
 let retryText='',retryKey='';
 function requestKey(text){if(retryText===text&&retryKey)return retryKey;retryText=text;retryKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');return retryKey;}
-async function streamAnswer(text,onEvent){
- const r=await fetch('chat.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text,stream:true,request_key:requestKey(text)})});
+const picker=document.getElementById('attachment-input'),attachButton=document.getElementById('attach'),attachList=document.getElementById('attachments');
+let pendingFiles=[];
+function drawAttachments(){attachList.replaceChildren();for(const f of pendingFiles){const chip=document.createElement('div');chip.className='attachment-chip';if(f.preview){const im=document.createElement('img');im.className='attachment-preview';im.src=f.preview;im.alt='';chip.append(im);}chip.append(document.createTextNode(f.file.name+' · '+Math.ceil(f.file.size/1024)+' KB'));const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Quitar '+f.file.name);b.textContent='×';b.disabled=pending;b.onclick=()=>{if(f.preview)URL.revokeObjectURL(f.preview);pendingFiles=pendingFiles.filter(x=>x!==f);drawAttachments();};chip.append(b);attachList.append(chip);}}
+function addFiles(list){if(pending)return;for(const file of list){if(pendingFiles.length>=3||file.size>4194304||file.size<1||pendingFiles.reduce((n,x)=>n+x.file.size,0)+file.size>6291456){notice.textContent='Hasta 3 archivos, 4 MB por archivo y 6 MB en total.';break;}pendingFiles.push({file,id:null,preview:file.type.startsWith('image/')?URL.createObjectURL(file):null});}drawAttachments();}
+attachButton.onclick=()=>picker.click();picker.onchange=()=>{addFiles(picker.files);picker.value='';};
+form.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});
+form.addEventListener('drop',e=>{if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files);}});
+message.addEventListener('paste',e=>{const files=Array.from(e.clipboardData?.files||[]);if(files.length){e.preventDefault();addFiles(files);}});
+function showAttachmentHistory(el,files){if(!files.length)return;const row=document.createElement('div');row.className='attachment-list';for(const f of files){const chip=document.createElement('div');chip.className='attachment-chip';chip.textContent='📎 '+f.filename;if(f.id){const a=document.createElement('a');a.href='attachment-download.php?id='+encodeURIComponent(f.id);a.textContent='Descargar';a.setAttribute('download',f.filename);chip.append(a);}row.append(chip);}el.append(row);}
+async function uploadSelected(files){for(const f of files){if(f.id)continue;const body=new FormData();body.append('file',f.file);const r=await fetch('attachments-api.php',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body});const d=await r.json();if(!r.ok||!d.attachment)throw new Error(d.error||'No se pudo adjuntar el archivo.');f.id=d.attachment.id;}return files.map(f=>f.id);}
+async function streamAnswer(text,onEvent,attachmentIds=[]){
+ const r=await fetch('chat.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:text,stream:true,request_key:requestKey(text+'|'+attachmentIds.join(',')),attachment_ids:attachmentIds})});
  if(r.status===401){location.href='login.php';throw new Error('Inicia sesión nuevamente.');}
  if(!r.ok||!r.headers.get('content-type')?.includes('application/x-ndjson')){const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'Error de conexión');return d;}
  const reader=r.body.getReader(),decoder=new TextDecoder();let buf='',final=null;
@@ -278,23 +290,25 @@ async function request(options={}){
 function showError(e){notice.textContent=e.message||'Error de conexión.';notice.classList.add('error');}
 async function load(){
  send.disabled=true;
- try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic);}/* Paid learning is owner-controlled and scheduled on the server. */}catch(e){showError(e);}finally{send.disabled=false;}
+ try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;const node=append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic);if(m.attachments)showAttachmentHistory(node,m.attachments);}/* Paid learning is owner-controlled and scheduled on the server. */}catch(e){showError(e);}finally{send.disabled=false;}
 }
 form.addEventListener('submit',async e=>{
- e.preventDefault();const text=message.value.trim();if(!text||pending||send.disabled)return;
+ e.preventDefault();const typed=message.value.trim(),files=pendingFiles.slice(),text=typed||(files.length?'Analiza los archivos adjuntos y explica lo relevante.':'');if(!text||pending||send.disabled)return;
  pending=true;send.disabled=true;message.readOnly=true;notice.classList.remove('error');notice.textContent='Straipy está razonando…';
- const sent=append('user',text),started=Date.now();message.value='';thinkingTime.textContent='Preparando tu respuesta';thinking.hidden=false;
+ attachButton.disabled=true;drawAttachments();const sent=append('user',text),started=Date.now();showAttachmentHistory(sent,files.map(f=>({filename:f.file.name})));message.value='';thinkingTime.textContent='Preparando tu respuesta';thinking.hidden=false;
  let stage='Preparando tu respuesta',draft='',bubble=null;
  const timer=setInterval(()=>{const elapsed=Math.floor((Date.now()-started)/1000);thinkingTime.textContent=stage+' · '+elapsed+' s';notice.textContent=stage+' · '+elapsed+' s';},1000);
  try{
+  const ids=await uploadSelected(files);
   const data=await streamAnswer(text,d=>{
    if(d.type==='stage'){stage=d.text;thinkingTime.textContent=stage;if(d.text.includes('recuperando el borrador')&&bubble){bubble.textContent='Recuperando el borrador…';draft='';}}
    if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;bubble.textContent=draft;thread.scrollTop=thread.scrollHeight;stage='Redactando respuesta';}
-  });
+  },ids);
+  if(files.length){sent.querySelector('.attachment-list')?.remove();showAttachmentHistory(sent,files.map(f=>({id:f.id,filename:f.file.name})));}for(const f of files)if(f.preview)URL.revokeObjectURL(f.preview);pendingFiles=[];drawAttachments();
   if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
   notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';/* No implicit paid maintenance from the UI. */
- }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=text;showError(e);}
- finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;if(!researchDialog.open)message.focus();}
+ }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=typed;showError(e);}
+ finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(!researchDialog.open)message.focus();}
 });
 message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.getElementById('voice').addEventListener('click',()=>{notice.classList.remove('error');notice.textContent='La conversación por voz todavía no está conectada.';});

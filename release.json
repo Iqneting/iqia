@@ -1,6 +1,6 @@
 {
-  "version": "0.3.33",
-  "release": "straipy-economic-execution",
+  "version": "0.3.34",
+  "release": "straipy-integrated-economic-documents",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -113,7 +113,12 @@
     "single-pass-public-lookup",
     "semantic-context-selection",
     "unified-learning-scheduling",
-    "request-level-usage-telemetry"
+    "request-level-usage-telemetry",
+    "private-attachments",
+    "native-multimodal-analysis",
+    "semantic-document-recall",
+    "cached-document-extraction",
+    "attachment-history"
   ],
   "date": "2026-12-06"
 }
