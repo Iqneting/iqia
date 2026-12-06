@@ -1,6 +1,6 @@
 {
-  "version": "0.3.17",
-  "release": "straipy-resumable-pdf",
+  "version": "0.3.18",
+  "release": "straipy-live-document-progress",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -45,7 +45,11 @@
     "persistent-pdf-stage-checkpoints",
     "pdf-progress-recovery",
     "pdf-binary-lob-storage",
-    "verified-pdf-status-context"
+    "verified-pdf-status-context",
+    "real-stage-progress-card",
+    "persistent-validated-design-checkpoint",
+    "separate-local-pdf-render",
+    "nonblocking-document-workflow"
   ],
   "date": "2026-12-06"
 }

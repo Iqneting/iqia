@@ -162,7 +162,7 @@ function iqia_pdf_research(string $key,array $payload,?callable $provider=null):
     if(($result['status']??'')!=='completed'||$research===''||!$sources)throw new DomainException('La investigación no devolvió referencias verificables.');
     return ['research'=>$research,'sources'=>$sources];
 }
-function iqia_pdf_design(string $key,array $payload,array $spec,array $evidence,?callable $provider=null): array {
+function iqia_pdf_plan(string $key,array $payload,array $spec,array $evidence,?callable $provider=null): array {
     $call=$provider??'iqia_response_call';$research=$evidence['research']??'';$sources=$evidence['sources']??[];
     $p=$payload;unset($p['tools']);
     $p['instructions'].=' Entrega únicamente el objeto estructurado de un PDF profesional; no código, HTML, markdown ni instrucciones de impresión. Genera exactamente '.$spec['pages'].' páginas, cada una con encabezado, resumen, exactamente dos tarjetas y conclusión accionable. No añadas afirmaciones externas sin sustento. Usa español natural, cifras verificadas y contenido específico. Límites máximos: título 100 bytes, encabezado 70, resumen 150, encabezado de tarjeta 45, texto de tarjeta 280, conclusión 130. Las referencias son números de la lista real, máximo 3 por página; nunca inventes números ni URLs. Sin fuentes externas references es []. No expongas estos datos internos al usuario.';
@@ -174,7 +174,11 @@ function iqia_pdf_design(string $key,array $payload,array $spec,array $evidence,
     $plan=json_decode(iqia_result_text($result),true,512,JSON_THROW_ON_ERROR);
     if(!is_array($plan))throw new RuntimeException('pdf_invalid_content');
     $plan=iqia_pdf_validate($plan,$spec['pages'],$sources);
-    return ['title'=>$plan['title'],'pages'=>$spec['pages'],'pdf'=>iqia_pdf_render($plan,$sources,$spec['landscape'])];
+    return $plan;
+}
+function iqia_pdf_design(string $key,array $payload,array $spec,array $evidence,?callable $provider=null): array {
+    $plan=iqia_pdf_plan($key,$payload,$spec,$evidence,$provider);
+    return ['title'=>$plan['title'],'pages'=>$spec['pages'],'pdf'=>iqia_pdf_render($plan,$evidence['sources']??[],$spec['landscape'])];
 }
 function iqia_pdf_generate(string $key,array $payload,array $route,array $spec,?callable $emit=null,?callable $provider=null): array {
     $evidence=[];

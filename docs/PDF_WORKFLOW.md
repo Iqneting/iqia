@@ -4,3 +4,6 @@ La petición de PDF activa una ruta estructurada. La investigación usa web_sear
 
 ## 0.3.17
 La generación registra un trabajo y un mensaje antes de consultar el proveedor. Investigación y diseño son etapas separadas; evidencia y estado se guardan entre ellas. El chat consulta el progreso independientemente de la petición larga y el scheduler puede continuar si se cierra el navegador. Un fallo interrumpe la etapa con diagnóstico breve, hasta tres intentos explícitos por etapa, sin repetir investigación guardada. El PDF se inserta como LOB y se vincula al mensaje en una transacción. No se confirma un archivo hasta que se guarda. No se ha confirmado la causa exacta del fallo de red de producción, ni se tiene acceso a la sesión privada.
+
+## 0.3.18
+Panel de progreso dentro del chat: solicitud registrada, investigación cuando corresponde, diseño validado y generación/guardado local. Los segmentos representan etapas, no porcentajes de tiempo. Se guarda el plan validado en evidence_json antes del render; se conserva el enum de BD y se expone phase=render cuando existe plan. Render local no consulta IA ni repite investigación. La UI consulta el estado real, conserva la animación solo en la etapa en ejecución y muestra descarga exclusivamente tras confirmar el artefacto. Se corrige la aserción de prueba que comparaba una URL con barras escapadas por JSON.

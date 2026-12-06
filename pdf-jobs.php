@@ -17,15 +17,21 @@ function iqia_pdf_jobs_schema(PDO $db): void {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
-    $q=$db->prepare('SELECT j.id,j.message_id,j.stage,j.status,j.error_message,j.attempts,a.id artifact_id,a.title,a.page_count FROM iqia_pdf_jobs j LEFT JOIN iqia_pdf_artifacts a ON a.id=j.artifact_id AND a.company_id=j.company_id AND a.user_id=j.user_id WHERE j.company_id=? AND j.user_id=? AND j.id=?');$q->execute([$cid,$uid,$id]);$r=$q->fetch();
+    $q=$db->prepare('SELECT j.id,j.message_id,j.stage,j.status,j.error_message,j.attempts,j.spec_json,j.created_at,j.updated_at,CASE WHEN j.evidence_json IS NOT NULL THEN JSON_CONTAINS_PATH(j.evidence_json,\'one\',\'$.plan\') ELSE 0 END has_plan,CASE WHEN j.evidence_json IS NOT NULL THEN COALESCE(JSON_LENGTH(j.evidence_json,\'$.sources\'),0) ELSE 0 END source_count,a.id artifact_id,a.title,a.page_count FROM iqia_pdf_jobs j LEFT JOIN iqia_pdf_artifacts a ON a.id=j.artifact_id AND a.company_id=j.company_id AND a.user_id=j.user_id WHERE j.company_id=? AND j.user_id=? AND j.id=?');$q->execute([$cid,$uid,$id]);$r=$q->fetch();
     if(!$r)return null;
     $out=['id'=>(int)$r['id'],'message_id'=>(int)$r['message_id'],'stage'=>$r['stage'],'status'=>$r['status'],'error'=>$r['error_message'],'attempts'=>(int)$r['attempts']];
+    $spec=json_decode($r['spec_json'],true)?:[];
+    $out['phase']=$r['stage']==='design'&&(int)$r['has_plan']===1?'render':$r['stage'];
+    $out['research_required']=array_key_exists('research_required',$spec)?(bool)$spec['research_required']:($r['stage']==='research'||(int)$r['source_count']>0);
+    $out['sources_count']=(int)$r['source_count'];
+    $out['pages_requested']=(int)($spec['pages']??0);
     if($r['artifact_id'])$out['artifact']=iqia_pdf_public(['id'=>$r['artifact_id'],'title'=>$r['title'],'page_count'=>$r['page_count']]);
     return $out;
 }
 function iqia_pdf_job_create(PDO $db,int $cid,int $uid,int $conv,string $msg,string $requestKey,array $payload,array $spec,bool $research): array {
     $q=$db->prepare('SELECT id,request_hash FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);$r=$q->fetch();
     if($r){if(!hash_equals($r['request_hash'],hash('sha256',$msg)))throw new DomainException('Solicitud distinta.');return iqia_pdf_job_get($db,$cid,$uid,(int)$r['id']);}
+    $spec['research_required']=$research;
     $db->beginTransaction();
     try{
         $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
@@ -74,7 +80,14 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 $q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);
             }elseif($j['stage']==='design'){
                 $e=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
-                $f=iqia_pdf_design($key,$payload,$spec,$e,$provider);
+                if(!isset($e['plan'])){
+                    $e['plan']=iqia_pdf_plan($key,$payload,$spec,$e,$provider);
+                    $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");
+                    $q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);
+                    return iqia_pdf_job_get($db,$cid,$uid,$id);
+                }
+                $plan=iqia_pdf_validate($e['plan'],(int)$spec['pages'],$e['sources']??[]);
+                $f=['title'=>$plan['title'],'pages'=>(int)$spec['pages'],'pdf'=>iqia_pdf_render($plan,$e['sources']??[],(bool)$spec['landscape'])];
                 $db->beginTransaction();
                 $q=$db->prepare('INSERT INTO iqia_pdf_artifacts(company_id,user_id,message_id,request_key,request_hash,title,page_count,pdf) VALUES (?,?,?,?,?,?,?,?)');
                 // Bind binary PDF as a LOB, not connection-encoded text.
