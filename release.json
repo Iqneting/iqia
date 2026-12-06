@@ -1,6 +1,6 @@
 {
-  "version": "0.3.24",
-  "release": "straipy-compact-research",
+  "version": "0.3.25",
+  "release": "straipy-semantic-core",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -68,7 +68,10 @@
     "adaptive-answer-length",
     "compact-research-card",
     "research-modal",
-    "emerald-sparkle-animation"
+    "emerald-sparkle-animation",
+    "semantic-routing-authority",
+    "semantic-review-selection",
+    "safe-contextual-fallback"
   ],
   "date": "2026-12-06"
 }
