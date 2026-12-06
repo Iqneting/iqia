@@ -10,6 +10,7 @@ assert os.environ.get("IQIA_TEST_DSN")=="mysql:host=127.0.0.1;port=3306;dbname=i
 assert os.environ.get("IQIA_TEST_USER")=="iqia_test"
 counts={"route":0,"search":0,"assess":0,"answer":0}
 quota=False
+scenario='research'
 class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         p=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -21,7 +22,17 @@ class Mock(BaseHTTPRequestHandler):
             self.wfile.write(b'{"error":{"code":"insufficient_quota"}}');return
         if name=="research_intent":
             counts["route"]+=1
-            body=json.dumps({"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False})
+            decision={"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False}
+            if scenario=="pdf":
+                inp=json.loads(p["input"])
+                src=next(m for m in inp["recent_newest_first"] if m["role"]=="assistant" and "Resultado integral" in m["content"])
+                decision.update(external=False,subject="",mode="edit",review=False,artifact="pdf",document_request="Informe anterior con resaltado amarillo",source_message_id=src["id"],reuse_source=True,pages=2,highlight=True)
+            elif scenario=="conversation":
+                decision.update(external=False,subject="",mode="quick",review=False)
+            body=json.dumps(decision)
+        elif name=="straipy_pdf_plan":
+            page={"heading":"Resultado de aceptación","summary":"Datos recuperados del informe anterior.","cards":[{"heading":"Hallazgo","body":"Evidencia conservada."},{"heading":"Decisión","body":"Validar antes de invertir."}],"takeaway":"Siguiente paso: validar.","references":[1]}
+            body=json.dumps({"title":"Informe de aceptación","pages":[page,page]})
         elif p.get("tools"):
             counts["search"]+=1
             if counts["search"]==1:
@@ -132,6 +143,31 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             page.get_by_text("Control guardado.",exact=True).wait_for(timeout=15000)
             check(page.locator("input[name=resume_quota]").count()==0,"owner can resume without replacing API key")
             quota=False
+            # Contextual artifact execution; no PDF command in the final user message.
+            scenario="pdf"
+            page.goto(url+"/")
+            page.route("**/pdf-jobs-api.php?*",lambda route: route.abort() if route.request.method=="POST" else route.continue_())
+            page.locator("#message").fill("Déjamelo listo para llevar, en dos hojas y con lo importante marcado.")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=20000) as submission:
+                page.locator("#message").press("Enter")
+            events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+            docjob=next(x for x in events if x.get("type")=="done")["pdf_job"]["id"]
+            state=context.storage_state()
+            context.close();browser.close()
+            worker=subprocess.run(["php",str(site/"scheduler.php"),"--work-only"],capture_output=True,text=True,timeout=100)
+            check(worker.returncode==0,"document completed independently: "+worker.stderr[-500:])
+            browser=p.chromium.launch()
+            context=browser.new_context(storage_state=state)
+            page=context.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(url+"/")
+            page.locator("a[href*='pdf-download.php']").last.wait_for(timeout=20000)
+            j=context.request.get(url+f"/pdf-jobs-api.php?id={docjob}").json()["job"]
+            check(j["status"]=="completed","contextual document persisted")
+            download=context.request.get(url+"/"+j["artifact"]["url"])
+            blob=download.body()
+            check(download.ok and blob.startswith(b"%PDF-1.4"),"authenticated download yields valid PDF")
+            check(blob.count(b"/Type /Page /Parent")==2 and b"1 0.92 0.28 rg" in blob,"actual document has 2 pages and yellow highlighting")
+            check(counts["search"]==2,"existing research reused without paying for new searches")
             anon=browser.new_context()
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")
             anon.close();context.close();browser.close()

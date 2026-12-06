@@ -54,7 +54,7 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
     // Specialization is configurable; never invent or assume access to a cheaper model.
     $cid=$GLOBALS['iqia_budget_scopes'][hash('sha256',$key)]??0;
     if($cid>0&&in_array($purpose,['research_intent','learning_facts','research_assessment'],true)){
-        $cfg=iqia_ai_config($cid);$light=$cfg['openai_utility_model']??'';
+        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$light=$cfg['openai_utility_model']??'';
         if(is_string($light)&&$light!=='')$payload['model']=$light;
         $payload['reasoning']=['effort'=>'low'];
     }

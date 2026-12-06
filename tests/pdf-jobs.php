@@ -9,9 +9,9 @@ if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')throw new Runtim
 $db->exec("ALTER TABLE iqia_messages ADD COLUMN IF NOT EXISTS modality VARCHAR(16) NOT NULL DEFAULT 'text'");
 iqia_pdf_jobs_schema($db);
 $msg='Investiga tacos de canasta y genera un PDF de una página';$key=str_repeat('a',32);$payload=['model'=>'fixture','instructions'=>'Base','input'=>[['role'=>'user','content'=>$msg]],'store'=>false];
-$j=iqia_pdf_job_create($db,1,11,101,$msg,$key,$payload,iqia_pdf_intent($msg),true);$id=$j['id'];
+$j=iqia_pdf_job_create($db,1,11,101,$msg,$key,$payload,iqia_pdf_resolve($msg,['semantic'=>true,'artifact'=>'pdf','pages'=>1]),true);$id=$j['id'];
 ok($j['stage']==='research'&&$j['status']==='queued'&&$j['research_required']&&$j['pages_requested']===1,'request persists before provider');
-ok(iqia_pdf_job_create($db,1,11,101,$msg,$key,$payload,iqia_pdf_intent($msg),true)['id']===$id,'idempotent request');
+ok(iqia_pdf_job_create($db,1,11,101,$msg,$key,$payload,iqia_pdf_resolve($msg,['semantic'=>true,'artifact'=>'pdf','pages'=>1]),true)['id']===$id,'idempotent request');
 ok(iqia_pdf_job_get($db,2,21,$id)===null&&iqia_pdf_job_get($db,1,12,$id)===null,'private status');
 $fixture=static fn($s,$a=[])=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$s,'annotations'=>$a]]]]];
 $j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=> $fixture('Evidencia de México',[['type'=>'url_citation','url'=>'https://example.org/evidence','title'=>'Fuente de prueba']]));
@@ -46,7 +46,7 @@ $j=iqia_pdf_job_step($db,1,11,$j['id'],'fixture',fn()=>throw new RuntimeExceptio
 ok($j['status']==='failed'&&$j['attempts']===1,'billing failures never auto-retry');
 
 $msg3='Hazme un PDF de una página ilustrado con imágenes';$payload3=$payload;$payload3['input']=[['role'=>'user','content'=>$msg3]];
-$j=iqia_pdf_job_create($db,1,11,101,$msg3,str_repeat('d',32),$payload3,iqia_pdf_intent($msg3),false);$id3=$j['id'];$noRef=$page;$noRef['references']=[];
+$j=iqia_pdf_job_create($db,1,11,101,$msg3,str_repeat('d',32),$payload3,iqia_pdf_resolve($msg3,['semantic'=>true,'artifact'=>'pdf','pages'=>1,'image_requested'=>true]),false);$id3=$j['id'];$noRef=$page;$noRef['references']=[];
 $j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=> $fixture(json_encode(['title'=>'Informe visual','pages'=>[$noRef]],JSON_UNESCAPED_UNICODE)));
 ok($j['phase']==='image'&&$j['status']==='queued','illustration separate from saved design');
 $j=iqia_pdf_job_step($db,1,11,$id3,'fixture',fn()=>throw new LogicException('no text call'),fn()=> '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCQAIwAAAAAD//Z');

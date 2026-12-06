@@ -5,10 +5,10 @@ require_once __DIR__.'/../decision-engine.php';
 require_once __DIR__.'/../orchestrator.php';
 function checkDecision(bool $ok,string $name): void {if(!$ok)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
 $c=['openai_reasoning_effort'=>'high'];
-checkDecision(iqia_route('¿Vendo mi empresa?',$c)['decision'],'short consequential decision');
-checkDecision(iqia_route('¿Qué me recomiendas para mejorar los ingresos?',$c)['decision'],'strategic question');
-checkDecision(!iqia_route('Hola',$c)['decision'],'no extra calls for greetings');
-checkDecision(!iqia_route('Traduce este texto',$c)['decision'],'no extra calls for translation');
+checkDecision(iqia_core_apply_plan(iqia_route('',$c),['mode'=>'decision'],$c)['decision'],'short consequential decision');
+checkDecision(iqia_core_apply_plan(iqia_route('',$c),['mode'=>'decision'],$c)['decision'],'strategic question');
+checkDecision(!iqia_core_apply_plan(iqia_route('',$c),['mode'=>'quick'],$c)['decision'],'no extra calls for greetings');
+checkDecision(!iqia_core_apply_plan(iqia_route('',$c),['mode'=>'edit'],$c)['decision'],'no extra calls for translation');
 checkDecision(iqia_route('Decide entre dos opciones sin internet',$c)['tools']===[],'no web restriction');
 $fixture=['objective'=>'Mejorar rentabilidad','criteria'=>'Margen y flujo','uncertainty'=>'Falta conocer demanda','provisional_choice'=>'A','rationale'=>'Menor riesgo inicial','options'=>[['id'=>'A','action'=>'Mantener precios','benefit'=>'Conserva margen','risk'=>'Menos volumen','conditions'=>'Medir conversiones'],['id'=>'B','action'=>'Descuento limitado','benefit'=>'Prueba demanda','risk'=>'Reduce margen','conditions'=>'Definir límite']]];
 checkDecision(iqia_decision_parse(json_encode($fixture))!==null,'valid alternatives');

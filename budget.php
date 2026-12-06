@@ -57,7 +57,7 @@ function iqia_budget_finish(array $ticket,?array $response=null,?Throwable $erro
     try{
         if($error&&preg_match('/(?:insufficient_quota|billing_hard_limit_reached|project_spend_limit_exceeded|api_key_spend_limit_exceeded|organization_usage_limit_exceeded)/',$error->getMessage())){
             $lock=iqia_budget_lock($db,$cid);
-            try{$q=$db->prepare('INSERT INTO iqia_budget_policy(company_id,quota_paused) VALUES (?,1) ON DUPLICATE KEY UPDATE quota_paused=1');$q->execute([$cid]);}
+            try{$q=$db->prepare('INSERT INTO iqia_budget_policy(company_id,daily_calls,monthly_calls,auto_learning,quota_paused) VALUES (?,0,0,1,1) ON DUPLICATE KEY UPDATE quota_paused=1');$q->execute([$cid]);}
             finally{iqia_budget_unlock($db,$lock);}
         }
         $q=$db->prepare('UPDATE iqia_budget_ledger SET finished_at=UTC_TIMESTAMP(),outcome=?,input_tokens=?,output_tokens=?,web_calls=? WHERE company_id=? AND id=?');
