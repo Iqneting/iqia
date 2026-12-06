@@ -88,3 +88,13 @@ foreach([['review'=>true],['artifact'=>'pdf'],['context_scope'=>'relevant'],['mo
 $deep=array_replace($lookupPlan,['mode'=>'research','execution_profile'=>'deep','review'=>true,'context_scope'=>'extended','reasoning_effort'=>'low']);
 $r=iqia_core_apply_plan(iqia_route('',$c),$deep,$c);
 check($r['execution_profile']==='deep'&&$r['review']&&$r['tools'][0]['search_context_size']==='high','deep work preserves configured advanced capacity');
+
+$catalog=[['id'=>str_repeat('a',32),'filename'=>'propuesta.pdf','analysis'=>'Importe de prueba 15080','current'=>true]];
+$attachmentFixture=static function($key,$payload)use($catalog,$semanticFixture){
+    $input=json_decode($payload['input'],true,512,JSON_THROW_ON_ERROR);
+    check($input['private_sources']===$catalog,'coordinator receives complete private source catalog');
+    $f=$semanticFixture(['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'edit','review'=>false,'attachment_ids'=>[$catalog[0]['id'],str_repeat('b',32)],'attachment_reread_ids'=>[$catalog[0]['id']]]);
+    return $f($key,$payload);
+};
+$attachmentPlan=iqia_core_plan('fixture','fixture','Analiza esto',[],iqia_route('Analiza esto',$c),$attachmentFixture,$catalog);
+check($attachmentPlan['attachment_ids']===[$catalog[0]['id']]&&$attachmentPlan['attachment_reread_ids']===[$catalog[0]['id']],'semantic references constrained to available private catalog');
