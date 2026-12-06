@@ -40,6 +40,7 @@ function iqia_turn_policy(string $message,array $history,array $route): string {
     if(iqia_followup($message)&&$history)$s.=' Esta solicitud puede depender del turno anterior. Retoma su objetivo, requisitos y último resultado sin reiniciar el tema.';
     if(($route['mode']??'')==='edit')$s.=' Entrega directamente la versión revisada o transformada completa. No cambies hechos ni condiciones no solicitados.';
     if(($route['mode']??'')==='quick')$s.=' Responde de forma conversacional y breve, sin secciones innecesarias.';
+    $s.=' Estilo conversacional por defecto: responde directamente, en español cotidiano cuando corresponda, sin introducciones de relleno. En conversaciones simples usa una a tres frases y en consultas ordinarias uno o dos párrafos compactos. Evita encabezados, listas y conclusiones repetidas cuando no aporten valor. No repitas el nombre del usuario ni su pregunta. Si solicita detalle, un documento completo, código o un formato concreto, entrega todo lo necesario. La brevedad es una preferencia de presentación, no una reducción del análisis ni de la precisión. Conserva información importante y limitaciones reales.';
     return $s;
 }
 

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.22",
-  "release": "straipy-premium-pdf-preflight",
+  "version": "0.3.23",
+  "release": "straipy-natural-conversation",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -63,7 +63,9 @@
     "image-checkpoint",
     "research-syntax-regression-fix",
     "illustration-layout-preflight",
-    "visible-illustration-fallback"
+    "visible-illustration-fallback",
+    "concise-natural-conversation",
+    "adaptive-answer-length"
   ],
   "date": "2026-12-06"
 }

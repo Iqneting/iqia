@@ -45,3 +45,6 @@ check(iqia_chat_task_intent('Hazlo')===null&&iqia_chat_task_intent('Redacta una 
 check(iqia_retrieval_terms('recuerda presupuesto Faro')===['presupuesto','faro'],'targeted recall terms');
 check(count(iqia_context_rows([['fact'=>str_repeat('a',300)],['fact'=>'breve']],100,10))===1,'whole JSON records within budget');
 echo "All unit checks passed.\n";
+
+check(str_contains(iqia_turn_policy('¿Qué sigue?',$h,['mode'=>'reasoning']),'uno o dos párrafos compactos'),'concise conversational default');
+check(str_contains(iqia_turn_policy('Explica detalladamente',$h,['mode'=>'reasoning']),'entrega todo lo necesario'),'requested detail preserved');
