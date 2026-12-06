@@ -61,3 +61,17 @@ $steps=[];$p5=static function($k,$p,$stage)use(&$steps){
 for($i=0;$i<6;$i++)$t=iqia_task_step($db,1,11,$id5,'fixture','fixture',$p5);
 checkTask($steps===['plan','route','research','assess','execute','review']&&$t['status']==='completed','new task uses shared autonomous checkpoints');
 checkTask(str_contains($t['result'],'Identidad no confirmada')&&str_contains($t['result'],'https://example.org/public'),'task keeps citations and limits');
+
+require_once __DIR__.'/../background-worker.php';
+$id6=iqia_task_create($db,1,11,'Prueba de demora temporal','00000000000000000000000000000006');
+$calls=0;$waited=0;
+$t=iqia_background_drain(function()use($db,$id6,&$calls){
+    return iqia_task_step($db,1,11,$id6,'fixture','fixture',function()use(&$calls){
+        if(++$calls===1)throw new RuntimeException('response_transport_28');
+        return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Plan conservado']]]]];
+    });
+},2,240,function($n)use($db,$id6,&$waited){
+    $waited+=$n;
+    $db->prepare("UPDATE iqia_tasks SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=?")->execute([$id6]);
+});
+checkTask($calls===2&&$waited>0&&$t['stage']==='execute'&&$t['status']==='queued','adaptive task recovers temporary failure within same drain');

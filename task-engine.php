@@ -36,8 +36,11 @@ function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $re
     return (int)$db->lastInsertId();
 }
 function iqia_task_get(PDO $db,int $cid,int $uid,int $id): ?array {
-    $q=$db->prepare('SELECT id,objective,status,stage,plan,result,attempts,error_message,created_at,updated_at,TIMESTAMPDIFF(SECOND,updated_at,CURRENT_TIMESTAMP) age_seconds FROM iqia_tasks WHERE company_id=? AND user_id=? AND id=?');
-    $q->execute([$cid,$uid,$id]);return $q->fetch()?:null;
+    $q=$db->prepare('SELECT id,objective,status,stage,plan,result,attempts,error_message,created_at,updated_at,TIMESTAMPDIFF(SECOND,updated_at,CURRENT_TIMESTAMP) age_seconds,COALESCE(JSON_EXTRACT(context_json,\'$.adaptive_execution\')=true,0) adaptive_execution FROM iqia_tasks WHERE company_id=? AND user_id=? AND id=?');
+    $q->execute([$cid,$uid,$id]);$r=$q->fetch();if(!$r)return null;
+    $adaptive=(bool)$r['adaptive_execution'];unset($r['adaptive_execution']);
+    $r['retry_wait']=$adaptive&&$r['status']==='queued'&&$r['error_message']?max(0,8-(int)$r['age_seconds']):0;
+    return $r;
 }
 function iqia_task_list(PDO $db,int $cid,int $uid): array {
     $q=$db->prepare('SELECT id,objective,status,stage,attempts,error_message,created_at,updated_at FROM iqia_tasks WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 50');
@@ -72,6 +75,10 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
         $adaptive=!empty($context['adaptive_execution']);
         if($adaptive&&$task['status']==='running'){
             $q=$db->prepare("UPDATE iqia_tasks SET status='failed',error_message='Ejecución interrumpida; se conservó el último avance. Confirma el reintento.' WHERE company_id=? AND user_id=? AND id=? AND status='running'");$q->execute([$cid,$uid,$id]);return iqia_task_get($db,$cid,$uid,$id);
+        }
+        if($adaptive&&$task['status']==='queued'&&$task['error_message']){
+            $current=iqia_task_get($db,$cid,$uid,$id);
+            if(!empty($current['retry_wait']))return $current;
         }
         if((int)$task['attempts']>=3){
             $q=$db->prepare("UPDATE iqia_tasks SET status='failed',error_message='Se agotaron los intentos de esta etapa.' WHERE company_id=? AND user_id=? AND id=? AND status IN ('queued','running')");

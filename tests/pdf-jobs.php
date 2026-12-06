@@ -104,3 +104,18 @@ $bgLock=iqia_background_lock(1,11,$j['id'],'pdf');
 $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$bgLock]);ok((int)$q->fetchColumn()===1,'fixture acquires job worker lock');
 try{ok(iqia_background_job_health($db,1,11,$j['id'],'pdf')['job_worker_active'],'job worker active separately from cron heartbeat');}finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$bgLock]);}
 ok(!iqia_background_job_health($db,1,11,$j['id'],'pdf')['job_worker_active'],'job worker released');
+
+$j=iqia_pdf_job_create($db,1,11,101,$msg4,str_repeat('8',32),$p4,$spec4,true);
+$recoverId=$j['id'];$calls=0;$waited=0;
+$j=iqia_background_drain(function()use($db,$recoverId,$fixture,&$calls){
+    return iqia_pdf_job_step($db,1,11,$recoverId,'fixture',function($key,$payload)use($fixture,&$calls){
+        if(++$calls===1)throw new RuntimeException('response_transport_28');
+        if(isset($payload['tools']))return $fixture('Evidencia recuperada',[['type'=>'url_citation','url'=>'https://example.org/recovered','title'=>'Recovery']]);
+        if(($payload['text']['format']['name']??'')==='research_assessment')return $fixture(json_encode(['decision'=>'finish','next_subject'=>'','limitations'=>'']));
+        return $fixture('Investigación recuperada.');
+    });
+},12,240,function($n)use($db,$recoverId,&$waited){
+    $waited+=$n;
+    $db->prepare("UPDATE iqia_pdf_jobs SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=?")->execute([$recoverId]);
+});
+ok($calls===4&&$waited>0&&$j['status']==='completed'&&str_contains($j['result_text'],'https://example.org/recovered'),'complete durable research recovers from timeout in one server drain');
