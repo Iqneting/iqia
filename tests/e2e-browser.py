@@ -34,13 +34,21 @@ class Mock(BaseHTTPRequestHandler):
                 body="Informe: importe de prueba 15,080 MXN. Página 1."
         elif name=="research_intent":
             counts["route"]+=1
-            decision={"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False}
+            decision={"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False,"execution_profile":"deep"}
             if scenario=="pdf":
                 inp=json.loads(p["input"])
                 src=next(m for m in inp["recent_newest_first"] if m["role"]=="assistant" and "Resultado integral" in m["content"])
                 decision.update(external=False,subject="",mode="edit",review=False,artifact="pdf",document_request="Informe anterior con resaltado amarillo",source_message_id=src["id"],reuse_source=True,pages=2,highlight=True)
             elif scenario=="conversation":
                 decision.update(external=False,subject="",mode="quick",review=False,context_scope="self_contained",reasoning_effort="low")
+            elif scenario=="followup":
+                inp=json.loads(p["input"])
+                src=next(m for m in inp["recent_newest_first"] if m["role"]=="assistant" and "Consulta directa:" in m["content"])
+                decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="recent",existing_source_ids=[src["id"]],existing_evidence_sufficient=True)
+            elif scenario=="stop":
+                inp=json.loads(p["input"])
+                target=next(j["target"] for j in inp["active_jobs"] if j["target"].startswith("pdf:"))
+                decision.update(external=False,subject="",mode="quick",review=False,execution_profile="standard",cancel_targets=[target])
             elif scenario=="lookup":
                 decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="self_contained",reasoning_effort="low")
             elif scenario in ("attachments","attachment_recall"):
@@ -82,6 +90,7 @@ class Mock(BaseHTTPRequestHandler):
             body=json.dumps({"decision":"finish","next_subject":"","limitations":""})
         elif "Sintetiza los hallazgos" in json.dumps(p,ensure_ascii=False):
             counts["answer"]+=1;body="Resultado integral de aceptación."
+        elif scenario=="followup": body="Recuperé la información ya guardada, sin buscar de nuevo."
         elif scenario=="conversation": body="Respuesta directa de aceptación."
         else: body="[]"
         data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400},"output_tokens":100,"output_tokens_details":{"reasoning_tokens":20}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
@@ -292,6 +301,31 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(any(x.get("type")=="done" for x in events),"contextual recall after browser closed")
             check(file_counts=={"extract":2,"reply":2,"original":1},"cached analysis reused; no repeated multimodal read")
             check(counts["search"]==3,"private sources never trigger public search in acceptance case")
+            # Reuse known evidence and cancel both by button and natural language.
+            scenario="followup";before=counts.copy()
+            page.locator("#message").fill("Dame las ubicaciones que ya encontraste")
+            with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                page.locator("#message").press("Enter")
+            check("Recuperé la información" in submission.value.text() and counts["search"]==before["search"],"follow-up reuses prior result without new search")
+            page.route("**/pdf-jobs-api.php?*",lambda route: route.abort() if route.request.method=="POST" and (route.request.post_data_json or {}).get("action")!="cancel" else route.continue_())
+            for by_text in [False,True]:
+                scenario="research";page.locator("button.send:not([disabled])").wait_for(timeout=20000)
+                page.locator("#message").fill("Investiga a fondo el mercado de prueba "+str(by_text))
+                with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                    page.locator("#message").press("Enter")
+                events=[json.loads(line) for line in submission.value.text().splitlines() if line.strip()]
+                stopid=next(x for x in events if x.get("type")=="done")["pdf_job"]["id"]
+                before=counts.copy()
+                if by_text:
+                    scenario="stop";page.locator("button.send:not([disabled])").wait_for(timeout=20000);page.locator("#message").fill("Ya no continúes con esa investigación")
+                    with page.expect_response(lambda r:"/chat.php" in r.url and r.request.method=="POST",timeout=30000) as submission:
+                        page.locator("#message").press("Enter")
+                    check("cancelled_work" in submission.value.text(),"semantic cancellation acknowledged")
+                else:
+                    page.get_by_role("button",name="Detener trabajo").last.click()
+                page.get_by_text("Trabajo detenido",exact=True).last.wait_for(timeout=10000)
+                job=context.request.get(url+f"/pdf-jobs-api.php?id={stopid}").json()["job"]
+                check(job["status"]=="cancelled" and counts["search"]==before["search"],"stop persisted without paid search")
             anon=browser.new_context()
             check(anon.request.get(url+"/attachment-download.php?id="+byname["captura.png"]).status==401,"private attachment denied to unauthenticated visitor")
             check(anon.request.get(url+f"/pdf-jobs-api.php?id={jid}").status==401,"anonymous access denied")

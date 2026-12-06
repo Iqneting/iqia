@@ -81,7 +81,7 @@ foreach(['¿Dónde me corto el pelo ahora?','A ver qué está abierto cerca','Re
     $route=iqia_core_apply_plan(iqia_route($phrase,$c),$plan,$c);
     check($route['execution_profile']==='lookup'&&$route['effort']==='low'&&$route['tools'][0]['search_context_size']==='low','standalone public lookup semantic profile');
 }
-foreach([['review'=>true],['artifact'=>'pdf'],['context_scope'=>'relevant'],['mode'=>'decision'],['task_objective'=>'Trabajo persistente']] as $contra){
+foreach([['review'=>true],['artifact'=>'pdf'],['existing_source_ids'=>[55]],['mode'=>'decision'],['task_objective'=>'Trabajo persistente']] as $contra){
     $v=array_replace($lookupPlan,$contra);
     check(iqia_core_apply_plan(iqia_route('',$c),$v,$c)['execution_profile']!=='lookup','lookup cannot discard required context or review');
 }
@@ -98,3 +98,17 @@ $attachmentFixture=static function($key,$payload)use($catalog,$semanticFixture){
 };
 $attachmentPlan=iqia_core_plan('fixture','fixture','Analiza esto',[],iqia_route('Analiza esto',$c),$attachmentFixture,$catalog);
 check($attachmentPlan['attachment_ids']===[$catalog[0]['id']]&&$attachmentPlan['attachment_reread_ids']===[$catalog[0]['id']],'semantic references constrained to available private catalog');
+
+$followHistory=[['id'=>201,'role'=>'assistant','content'=>'Fígaro: Benito Juárez 87. Nacho: Nicolás Bravo 802.']];
+foreach(['Dame esas direcciones','¿Y dónde quedan?','Their addresses please'] as $phrase){
+ $p=iqia_core_plan('fixture','fixture',$phrase,$followHistory,iqia_route($phrase,$c),$semanticFixture(array_replace($lookupPlan,['existing_source_ids'=>[201],'existing_evidence_sufficient'=>true,'context_scope'=>'recent'])));
+ check(!$p['external']&&$p['existing_source_ids']===[201],'previous evidence sufficient, no public search');
+}
+$p=array_replace($lookupPlan,['context_scope'=>'recent','existing_source_ids'=>[201],'review'=>true]);
+$r=iqia_core_apply_plan(iqia_route('',$c),$p,$c);
+check($r['execution_profile']==='targeted'&&$r['tools'][0]['search_context_size']==='medium','contextual gap and review never force deep rounds');
+$p=array_replace($lookupPlan,['context_scope'=>'relevant']);
+check(iqia_core_apply_plan(iqia_route('',$c),$p,$c)['execution_profile']==='lookup','resolved public follow-up can use direct lookup');
+$catalog=[['target'=>'pdf:12','objective'=>'Investigación previa','status'=>'running']];
+$p=iqia_core_plan('fixture','fixture','Detén eso',[],iqia_route('Detén eso',$c),$semanticFixture(array_replace($lookupPlan,['cancel_targets'=>['pdf:12','task:666']])),[],$catalog);
+check($p['cancel_targets']===['pdf:12']&&!$p['external'],'semantic stop restricted to owner catalog and no web');

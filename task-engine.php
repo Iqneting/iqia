@@ -110,7 +110,8 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
                     $e=$publicWork['evidence']??[];$kind=!empty($e['awaiting_assessment'])?'assess':'research';
                     if(!empty($route['no_web']))throw new RuntimeException('research_subject_invalid');
                     $adapter=$provider?static fn($k,$p,$emit=null,$timeout=100)=>$provider($k,$p,$kind):null;
-                    $step=iqia_research_advance($key,$payload,$publicWork['route']['subject'],$e,(int)$task['attempts']+1,3,$adapter);
+                    if(($publicWork['route']['execution_profile']??'deep')==='deep')$step=iqia_research_advance($key,$payload,$publicWork['route']['subject'],$e,(int)$task['attempts']+1,3,$adapter);
+                    else{$part=iqia_public_lookup($key,$payload,$publicWork['route']['subject'],$adapter);$step=['evidence'=>iqia_research_merge($e,$part),'ready'=>true];}
                     $publicWork['evidence']=$step['evidence'];$publicWork['ready']=$step['ready'];
                 }
                 $context['public_work']=$publicWork;
