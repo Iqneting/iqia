@@ -55,7 +55,7 @@ check(iqia_core_fallback_subject('Haz una investigación profunda',[])==='','mis
 check(str_contains(iqia_core_fallback_subject('Haz una investigación profunda',[['role'=>'user','content'=>'Busca información sobre Arte Taco']]),'Arte Taco'),'context retained in research fallback');
 check(!iqia_core_safe_subject('Busca información de mi contraseña secreta'),'private subject blocked');
 foreach(['coordinator','researcher','analyst','documentalist','verifier'] as $skill)check(strlen(iqia_skill($skill))>40,'versioned skill '.$skill);
-$fixture=static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['external'=>true,'subject'=>'Arte Taco, tacos de canasta, México','clarify'=>false])]]]]]];
+$fixture=static fn($k,$p)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['external'=>true,'subject'=>'Arte Taco, tacos de canasta, México','clarify'=>false])]]]]];
 $intent=iqia_core_plan('fixture','fixture','Haz una investigación profunda',[],iqia_route('Haz una investigación profunda',$c),$fixture);
 check($intent['external']&&str_contains($intent['subject'],'Arte Taco')&&!$intent['clarify'],'semantic coordination contract');
 $no=iqia_core_plan('fixture','fixture','Investiga Arte Taco sin internet',[],iqia_route('Investiga Arte Taco sin internet',$c),fn()=>throw new LogicException('must not call'));
