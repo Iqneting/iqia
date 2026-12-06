@@ -102,22 +102,8 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
             if($j['stage']==='research'){
                 $prior=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
                 if(!empty($spec['adaptive_research'])){
-                    $objective=(string)$spec['research_subject'];
-                    if(!iqia_core_safe_subject($objective))throw new RuntimeException('research_subject_invalid');
-                    $round=(int)($prior['batches_done']??0);$limit=min(3,max(1,(int)($spec['batches_total']??3)));
-                    if(!empty($prior['awaiting_assessment'])){
-                        $e=$prior;
-                        $a=iqia_research_assess($key,$payload,$objective,$e,$provider);
-                        if($a['decision']==='continue'&&$round>=$limit){$a['decision']='blocked';$a['next_subject']='';$a['limitations']=trim($a['limitations'].' Se alcanzó el presupuesto de búsqueda autorizado.');}
-                        $e['assessment']=$a;$e['awaiting_assessment']=false;
-                        $next=$a['decision']==='continue'?'research':'design';
-                    }else{
-                        if($round>=$limit)throw new RuntimeException('research_round_limit');
-                        $subject=$round===0?$objective:($prior['assessment']['next_subject']??'');
-                        if(!iqia_core_safe_subject($subject))throw new RuntimeException('research_subject_invalid');
-                        $part=iqia_pdf_research($key,$payload,$provider,$round,$prior,(int)$j['attempts']+1,$subject,true);
-                        $e=iqia_research_merge($prior,$part);$e['awaiting_assessment']=true;$next='research';
-                    }
+                    $step=iqia_research_advance($key,$payload,(string)$spec['research_subject'],$prior,(int)$j['attempts']+1,(int)($spec['batches_total']??3),$provider);
+                    $e=$step['evidence'];$next=$step['ready']?'design':'research';
                 }else{
                     $part=iqia_pdf_research($key,$payload,$provider,(int)($prior['batches_done']??0),$prior,(int)$j['attempts']+1,(string)($spec['research_subject']??''));
                     $e=iqia_research_merge($prior,$part);

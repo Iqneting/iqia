@@ -57,3 +57,6 @@ El contrato del coordinador ahora incluye modo y revisión. La decisión semánt
 
 ## Investigación autónoma y revisión de suficiencia (candidato 0.3.26)
 Todos los turnos de chat que requieren evidencia externa, incluidas decisiones, usan el mismo trabajo persistente. El modelo evalúa la evidencia después de cada búsqueda, decide una nueva consulta pública o termina si es suficiente o no hay más vías útiles. Tres rondas como máximo, cada una con revisión separada y evidencia persistente. No se fuerza un número de fuentes. Sin fuentes no se afirma verificación. Se muestran vacíos y se conservan los conteos al finalizar. Las tareas explícitas y el reconocimiento de entregables aún tienen ejecutores propios; no se declara autonomía universal ni disponibilidad de herramientas no integradas. Validación real autenticada pendiente.
+
+### Consolidación de ejecutores
+Las tareas persistentes nuevas también utilizan el mismo ciclo de evidencia y evaluación que chat y PDF, con checkpoints independientes. El contexto privado se separa de la consulta pública. Se conservan compatibilidad y pruebas de trabajos antiguos. Una operación interrumpida en las tareas nuevas se pausa antes de repetir una llamada incierta. No se añaden proveedores ni herramientas externas de escritura.

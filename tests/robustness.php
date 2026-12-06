@@ -41,7 +41,7 @@ if(!$dsn||!preg_match('/(?:^|;)dbname=iqia_test(?:;|$)/',$dsn))throw new Runtime
 $connect=fn()=>new PDO($dsn,getenv('IQIA_TEST_USER')?:'iqia_test',getenv('IQIA_TEST_PASSWORD')?:'iqia_test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
 $db=$connect();$db2=$connect();
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')throw new RuntimeException('Wrong database');
-$id=iqia_task_create($db,1,11,'Prueba concurrente','00000000000000000000000000000100');
+$id=iqia_task_create($db,1,11,'Prueba concurrente','00000000000000000000000000000100',[],false);
 $lock='iqia_task_'.substr(hash('sha256','1:11:'.$id),0,40);
 $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);ensure((int)$q->fetchColumn()===1,'first worker owns lock');
 $called=0;$provider=function()use(&$called){$called++;return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Resultado comprobable']]]]];};

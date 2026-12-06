@@ -76,7 +76,10 @@
     "adaptive-research-rounds",
     "unified-chat-external-decision-flow",
     "persisted-research-summary",
-    "bounded-autonomous-research"
+    "bounded-autonomous-research",
+    "shared-adaptive-task-executor",
+    "public-private-tool-context-isolation",
+    "task-interruption-safe-pause"
   ],
   "date": "2026-12-06"
 }

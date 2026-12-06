@@ -9,9 +9,9 @@ if($db->query('SELECT DATABASE()')->fetchColumn()!=='iqia_test')throw new Runtim
 // Run after learning-integration.php, which creates isolated tenants and users.
 $db->exec('DROP TABLE IF EXISTS iqia_tasks');iqia_tasks_schema($db);
 function checkTask(bool $ok,string $name): void {if(!$ok)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
-$id=iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001');
+$id=iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001',[],false);
 checkTask($id>0,'task persisted');
-checkTask(iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001')===$id,'idempotent creation');
+checkTask(iqia_task_create($db,1,11,'Investiga el mercado de software.','00000000000000000000000000000001',[],false)===$id,'idempotent creation');
 checkTask(iqia_task_get($db,2,21,$id)===null&&iqia_task_get($db,1,12,$id)===null,'task tenant and user isolation');
 checkTask(!iqia_task_cancel($db,2,21,$id)&&!iqia_task_retry($db,1,12,$id),'unauthorized task writes rejected');
 $provider=static function($key,$payload,$stage){
@@ -31,7 +31,7 @@ $t=iqia_task_step($db,1,11,$id,'unused','fixture',$provider);
 checkTask($t['stage']==='done'&&$t['status']==='completed'&&strpos($t['result'],'Resultado final')===0,'verified output persisted');
 checkTask(strpos($t['result'],'https://example.com/research')!==false,'source annotations retained');
 checkTask(iqia_task_step($db,1,11,$id,'unused','fixture',fn()=>throw new RuntimeException('unexpected'))['status']==='completed','completed task not executed again');
-$id2=iqia_task_create($db,1,11,'Prueba de recuperación','00000000000000000000000000000002');
+$id2=iqia_task_create($db,1,11,'Prueba de recuperación','00000000000000000000000000000002',[],false);
 iqia_task_step($db,1,11,$id2,'unused','fixture',$provider);
 for($i=0;$i<3;$i++)iqia_task_step($db,1,11,$id2,'unused','fixture',fn()=>throw new RuntimeException('simulated failure'));
 $t=iqia_task_get($db,1,11,$id2);
@@ -41,10 +41,23 @@ $t=iqia_task_step($db,1,11,$id2,'unused','fixture',$provider);
 checkTask($t['stage']==='review'&&$t['attempts']==0,'retry resumes stage not whole task');
 checkTask(iqia_task_cancel($db,1,11,$id2),'cancel task');
 checkTask(iqia_task_step($db,1,11,$id2,'unused','fixture',$provider)['status']==='cancelled','cancelled task not executed');
-$id3=iqia_task_create($db,1,11,'Prueba de cancelación en curso','00000000000000000000000000000003');
+$id3=iqia_task_create($db,1,11,'Prueba de cancelación en curso','00000000000000000000000000000003',[],false);
 $t=iqia_task_step($db,1,11,$id3,'unused','fixture',function()use($db,$id3,$provider){iqia_task_cancel($db,1,11,$id3);return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Resultado tardío']]]]];});
 checkTask($t['status']==='cancelled'&&$t['plan']===null,'late result cannot overwrite cancellation');
 $id4=iqia_task_create($db,1,11,'Revisar presupuesto interno','00000000000000000000000000000004',[['role'=>'user','content'=>'Presupuesto Faro: 15000.']]);
 $t=iqia_task_step($db,1,11,$id4,'unused','fixture',function($key,$payload,$stage){$in=json_decode($payload['input'],true);checkTask(($in['context']['recent'][0]['content']??'')==='Presupuesto Faro: 15000.','conversation context retained');throw new RuntimeException('response_http_429:insufficient_quota');});
 checkTask($t['status']==='failed'&&$t['attempts']===1,'quota failure stops without repeated paid attempts');
 echo "All MariaDB task integration checks passed.\n";
+
+$id5=iqia_task_create($db,1,11,'Me proponen una alianza con un negocio público. Resuelve si conviene.','00000000000000000000000000000005',[['role'=>'user','content'=>'Dato privado interno de prueba']]);
+$steps=[];$p5=static function($k,$p,$stage)use(&$steps){
+    $steps[]=$stage;$a=[];
+    if($stage==='route')$body=json_encode(['external'=>true,'subject'=>'Negocio público de prueba México','clarify'=>false,'mode'=>'decision','review'=>true]);
+    elseif($stage==='research'){checkTask(!str_contains(json_encode($p),'Dato privado interno de prueba'),'task research omits private context');$body='Evidencia pública';$a=[['type'=>'url_citation','url'=>'https://example.org/public','title'=>'Fuente pública']];}
+    elseif($stage==='assess'){$body=json_encode(['decision'=>'blocked','next_subject'=>'','limitations'=>'Identidad no confirmada']);}
+    else{$body=$stage==='plan'?'Plan adaptativo':($stage==='execute'?'Borrador con evidencia':'Resultado revisado');if($stage==='execute')checkTask(!isset($p['tools'])&&str_contains($p['input'],'Evidencia pública'),'task synthesis uses saved evidence without another search');}
+    return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$body,'annotations'=>$a]]]]];
+};
+for($i=0;$i<6;$i++)$t=iqia_task_step($db,1,11,$id5,'fixture','fixture',$p5);
+checkTask($steps===['plan','route','research','assess','execute','review']&&$t['status']==='completed','new task uses shared autonomous checkpoints');
+checkTask(str_contains($t['result'],'Identidad no confirmada')&&str_contains($t['result'],'https://example.org/public'),'task keeps citations and limits');

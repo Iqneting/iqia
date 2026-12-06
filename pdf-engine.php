@@ -213,6 +213,24 @@ function iqia_research_assess(string $key,array $payload,string $subject,array $
     if($v['decision']==='finish'&&empty($evidence['sources']))return ['decision'=>'blocked','next_subject'=>'','limitations'=>'No se encontró evidencia pública citada.'];
     return ['decision'=>$v['decision'],'next_subject'=>$v['decision']==='continue'?$next:'','limitations'=>iqia_pdf_field($v['limitations'],1000)];
 }
+/** One model call per checkpoint, shared by chat, documents and queued tasks. */
+function iqia_research_advance(string $key,array $payload,string $objective,array $prior,int $attempt=1,int $limit=3,?callable $provider=null): array {
+    if(!iqia_core_safe_subject($objective))throw new RuntimeException('research_subject_invalid');
+    $round=(int)($prior['batches_done']??0);$limit=min(3,max(1,$limit));
+    if(!empty($prior['awaiting_assessment'])){
+        $e=$prior;$a=iqia_research_assess($key,$payload,$objective,$e,$provider);
+        if($a['decision']==='continue'&&$round>=$limit){$a['decision']='blocked';$a['next_subject']='';$a['limitations']=trim($a['limitations'].' Se alcanzó el presupuesto de búsqueda autorizado.');}
+        $e['assessment']=$a;$e['awaiting_assessment']=false;
+        return ['evidence'=>$e,'ready'=>$a['decision']!=='continue'];
+    }
+    if($round>=$limit)throw new RuntimeException('research_round_limit');
+    $subject=$round===0?$objective:($prior['assessment']['next_subject']??'');
+    if(!iqia_core_safe_subject($subject))throw new RuntimeException('research_subject_invalid');
+    $publicPayload=['model'=>$payload['model'],'store'=>false,'input'=>[['role'=>'user','content'=>$subject]]];
+    $part=iqia_pdf_research($key,$publicPayload,$provider,$round,$prior,$attempt,$subject,true);
+    $e=iqia_research_merge($prior,$part);$e['awaiting_assessment']=true;
+    return ['evidence'=>$e,'ready'=>false];
+}
 function iqia_research_answer(string $key,array $payload,array $evidence,?callable $provider=null): string {
     $call=$provider??'iqia_response_call';$p=$payload;unset($p['tools'],$p['tool_choice'],$p['max_tool_calls']);
     $p['instructions'].=' '.iqia_skill('analyst').' '.iqia_skill('verifier').' Responde la solicitud original con los hallazgos públicos suministrados. No inventes fuentes, ubicaciones, precios, resultados ni fechas. Diferencia afirmaciones verificadas de estimaciones y menciona vacíos. No digas que revisaste otras fuentes. Entrega una respuesta clara y proporcionada a lo pedido.';
