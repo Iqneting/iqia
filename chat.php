@@ -11,7 +11,7 @@ require_once __DIR__.'/response-engine.php';
 require_once __DIR__.'/decision-engine.php';
 require_once __DIR__.'/initiative.php';
 require_once __DIR__.'/task-engine.php';
-require_once __DIR__.'/pdf-engine.php';
+require_once __DIR__.'/pdf-jobs.php';
 iqia_session();
 header('Content-Type: application/json; charset=UTF-8');
 function iqia_json(array $data,int $code=200): void {
@@ -33,7 +33,7 @@ try {
     $q=$db->prepare('SELECT id FROM iqia_conversations WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$conv=(int)$q->fetchColumn();
     if($method==='GET'){
         $q=$db->prepare("SELECT id,role,content,created_at FROM iqia_messages WHERE company_id=? AND conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 100");$q->execute([$cid,$conv]);
-        $out=['messages'=>iqia_pdf_history($db,$cid,$uid,array_reverse($q->fetchAll()))];
+        $out=['messages'=>iqia_pdf_job_history($db,$cid,$uid,iqia_pdf_history($db,$cid,$uid,array_reverse($q->fetchAll())))];
     }else{
         $body=json_decode((string)file_get_contents('php://input',false,null,0,65536),true);
         $msg=is_string($body['message']??null)?trim($body['message']):'';
@@ -107,26 +107,25 @@ try {
             $experiences=iqia_rank_experiences($knowledge,$recallQuery);
             if($experiences)$input[]=['role'=>'user','content'=>'Resultados de experiencias reportados por el usuario, no verificados independientemente ni necesariamente causales: '.json_encode($experiences,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)];
         }
+        $instruction.=' Esta aplicación sí genera PDF descargables mediante un flujo persistente. Los mensajes anteriores pueden mencionar capacidades obsoletas. No afirmes haber creado un PDF sin confirmación del sistema ni recomiendes copiar HTML como sustituto. Si se pregunta por un documento anterior, usa el estado real suministrado por el sistema; si no hay estado, pide volver a solicitar el PDF.';
+        if(preg_match('/\b(?:pdf|documento|archivo|qu[eé] pas[oó]|ya qued[oó])\b/iu',$msg)){
+            try{$q=$db->prepare('SELECT id FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$jid=(int)$q->fetchColumn();if($jid)$input[]=['role'=>'user','content'=>'Estado verificado por la aplicación del último trabajo PDF: '.json_encode(iqia_pdf_job_get($db,$cid,$uid,$jid),JSON_UNESCAPED_UNICODE)];}catch(PDOException $e){}
+        }
         $input[]=['role'=>'user','content'=>$msg];
         $payload=['model'=>$model,'instructions'=>$instruction,'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'store'=>false,'max_output_tokens'=>$route['max_output_tokens']];
         if($route['tools'])$payload['tools']=$route['tools'];
         if($stream)iqia_emit(['type'=>'stage','text'=>'Analizando tu solicitud']);
         $pdfSpec=iqia_pdf_intent($msg);
         if($pdfSpec!==null){
-            iqia_pdf_schema($db);
+            iqia_pdf_jobs_schema($db);
             $requestKey=is_string($body['request_key']??null)&&preg_match('/^[a-f0-9]{32}$/D',$body['request_key'])?$body['request_key']:bin2hex(random_bytes(16));
             $artifact=iqia_pdf_existing($db,$cid,$uid,$requestKey,$msg);
-            if(!$artifact){
-                $file=iqia_pdf_generate($key,$payload,$route,$pdfSpec,$stream?'iqia_emit':null);
-                $answer='PDF listo: '.$file['title'].'.';
-                $db->beginTransaction();
-                $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
-                $q->execute([$cid,$conv,'user',$msg]);$q->execute([$cid,$conv,'assistant',$answer]);$mid=(int)$db->lastInsertId();
-                $q=$db->prepare('INSERT INTO iqia_pdf_artifacts(company_id,user_id,message_id,request_key,request_hash,title,page_count,pdf) VALUES (?,?,?,?,?,?,?,?)');
-                $q->execute([$cid,$uid,$mid,$requestKey,hash('sha256',$msg),$file['title'],$file['pages'],$file['pdf']]);
-                $artifact=iqia_pdf_public(['id'=>(int)$db->lastInsertId(),'title'=>$file['title'],'page_count'=>$file['pages']]);$db->commit();
+            if($artifact){$out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false];}
+            else{
+                $job=iqia_pdf_job_create($db,$cid,$uid,$conv,$msg,$requestKey,$payload,$pdfSpec,!empty($route['tools']));
+                $out=['answer'=>'Documento PDF en preparación.','pdf_job'=>$job,'saved'=>true,'learning_pending'=>false];
+                if(isset($job['artifact'])){$out['artifact']=$job['artifact'];$out['answer']='PDF listo: '.$job['artifact']['title'].'.';}
             }
-            $out=['answer'=>'PDF listo: '.$artifact['title'].'.','artifact'=>$artifact,'saved'=>true,'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000)];
         }else{
         $result=iqia_verified_response($key,$payload,$route,$stream?'iqia_emit':null);$parts=[];$sources=[];
         foreach($result['output']??[] as $item){
@@ -165,7 +164,7 @@ finally{
 }
 // Finish the response first when the PHP runtime offers a real response-detach primitive.
 $finish=function_exists('fastcgi_finish_request')?'fastcgi_finish_request':(function_exists('litespeed_finish_request')?'litespeed_finish_request':null);
-if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&$finish&&$db instanceof PDO){
+if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&!isset($out['pdf_job'])&&$finish&&$db instanceof PDO){
     // Response is sent before extraction; do not claim learning is already complete.
     $out['learning_pending']=true;
     if($stream)iqia_emit(['type'=>'done']+$out);

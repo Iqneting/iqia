@@ -1,6 +1,6 @@
 {
-  "version": "0.3.16",
-  "release": "straipy-native-pdf-research",
+  "version": "0.3.17",
+  "release": "straipy-resumable-pdf",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -41,7 +41,11 @@
     "private-downloadable-pdf",
     "exact-page-layout",
     "structured-research-to-document",
-    "discreet-collapsible-sources"
+    "discreet-collapsible-sources",
+    "persistent-pdf-stage-checkpoints",
+    "pdf-progress-recovery",
+    "pdf-binary-lob-storage",
+    "verified-pdf-status-context"
   ],
-  "date": "2026-12-05"
+  "date": "2026-12-06"
 }

@@ -5,17 +5,28 @@ require_once __DIR__.'/db.php';
 require_once __DIR__.'/ai-config.php';
 require_once __DIR__.'/task-engine.php';
 require_once __DIR__.'/evaluation.php';
+require_once __DIR__.'/pdf-jobs.php';
 /** Hostinger cron entrypoint. No public trigger and no credentials in GitHub. */
 try{
-    $db=iqia_db();iqia_tasks_schema($db);iqia_learning_schema($db);iqia_eval_schema($db);
+    $db=iqia_db();iqia_tasks_schema($db);iqia_learning_schema($db);iqia_eval_schema($db);iqia_pdf_jobs_schema($db);
     $db->exec("CREATE TABLE IF NOT EXISTS iqia_worker_health (id TINYINT UNSIGNED PRIMARY KEY,last_started DATETIME NOT NULL,last_finished DATETIME NULL,last_errors INT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB");
     $lock='iqia_scheduler_v1';$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)exit(0);
     $errors=0;$start=microtime(true);
     try{
         $db->exec("INSERT INTO iqia_worker_health(id,last_started) VALUES (1,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE last_started=UTC_TIMESTAMP()");
+        // A PDF request is durable even when the user closes the browser.
+        $q=$db->query("SELECT id,company_id,user_id FROM iqia_pdf_jobs WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 5");
+        foreach($q->fetchAll() as $j){
+            try{$cid=(int)$j['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
+                $r=iqia_pdf_job_step($db,$cid,(int)$j['user_id'],(int)$j['id'],$config['openai_api_key']);
+                if(($r['status']??'')==='failed')$errors++;
+                if(empty($r['busy']))break;
+            }catch(Throwable $e){$errors++;error_log('Straipy scheduler PDF: '.get_class($e));}
+        }
         // One bounded step of each kind, prioritizing oldest work and avoiding unbounded runs.
         $q=$db->query("SELECT id,company_id,user_id FROM iqia_tasks WHERE status IN ('queued','running') ORDER BY updated_at,id LIMIT 10");
         foreach($q->fetchAll() as $t){
+            if(microtime(true)-$start>=85)break;
             try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
                 $r=iqia_task_step($db,$cid,(int)$t['user_id'],(int)$t['id'],$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra');
                 if(!empty($r['error_message']))$errors++;
