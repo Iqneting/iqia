@@ -191,7 +191,7 @@ function iqia_pdf_research(string $key,array $payload,?callable $provider=null,i
         $r['input'][]=['role'=>'user','content'=>'Busca evidencia adicional e independiente para cubrir vacíos, contrastar afirmaciones y evitar duplicar los hallazgos anteriores. Señala expresamente lo que no se pudo comprobar.'];
     }
     $r['instructions'].=' '.iqia_skill('researcher').' Etapa de investigación: consulta fuentes actuales y pertinentes, prioriza fuentes primarias, compara y cita mediante la herramienta. No generes HTML ni el archivo. Devuelve hallazgos concretos, datos y limitaciones, sin inventar. No envíes datos privados a búsquedas.';
-    $r['reasoning']=['effort'=>$adaptive?'medium':'low'];$r['max_output_tokens']=$adaptive?5000:3500;
+    $r['reasoning']=['effort'=>$adaptive&&$attempt<=1?'medium':'low'];$r['max_output_tokens']=$adaptive?5000:3500;
     $result=$call($key,$r,null,$attempt>1?125:100);$research=iqia_result_text($result);$sources=iqia_pdf_sources($result);
     if(($result['status']??'')!=='completed'||$research===''||(!$adaptive&&!$sources))throw new RuntimeException('research_evidence_incomplete');
     if($adaptive&&!$sources)$research='Esta ronda no produjo evidencia citada verificable; no presentar sus afirmaciones como hechos.';

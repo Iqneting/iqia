@@ -179,6 +179,7 @@ if($method==='POST'&&$status===200&&!empty($out['saved'])&&$db instanceof PDO&&(
     $out['background']=iqia_background_health($db);
     if($finish){
         $out['background']['detached_started']=true;
+        ignore_user_abort(true);
         if($stream)iqia_emit(['type'=>'done']+$out);else{http_response_code(200);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);}
         ignore_user_abort(true);$finish();iqia_background_after_response($db,$cid,$uid,$id,$kind,$key,$model);exit;
     }

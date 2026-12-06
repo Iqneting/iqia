@@ -75,3 +75,11 @@ $t=iqia_background_drain(function()use($db,$id6,&$calls){
     $db->prepare("UPDATE iqia_tasks SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=?")->execute([$id6]);
 });
 checkTask($calls===2&&$waited>0&&$t['stage']==='execute'&&$t['status']==='queued','adaptive task recovers temporary failure within same drain');
+
+$id7=iqia_task_create($db,1,11,'Prueba de caída de trabajador','00000000000000000000000000000007');
+$db->prepare("UPDATE iqia_tasks SET status='running',attempts=1 WHERE id=?")->execute([$id7]);
+$t=iqia_task_step($db,1,11,$id7,'fixture','fixture',fn()=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>'Plan recuperado']]]]]);
+checkTask($t['stage']==='execute'&&$t['status']==='queued','adaptive read-only task recovers one lost worker');
+$db->prepare("UPDATE iqia_tasks SET status='running',attempts=2 WHERE id=?")->execute([$id7]);
+$t=iqia_task_step($db,1,11,$id7,'fixture','fixture',fn()=>throw new LogicException('no third charge'));
+checkTask($t['status']==='failed'&&$t['plan']==='Plan recuperado','repeated crash pauses with checkpoint intact');

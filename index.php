@@ -192,7 +192,7 @@ function pdfWorkflow(j){
  if(text)steps.push({key:'design',name:'Síntesis y respuesta',note:'Contrastando hallazgos y redactando la respuesta.'});else steps.push({key:'design',name:'Diseño de la presentación',note:j.pages_requested?'Estructurando '+j.pages_requested+(j.pages_requested===1?' página.':' páginas.'):'Organizando el contenido y la presentación.'});
  if(!text){if(j.image_requested)steps.push({key:'image',name:'Ilustración con IA',note:'Creando una imagen conceptual.'});steps.push({key:'render',name:'Generación y guardado',note:'Construyendo el archivo PDF descargable.'});}
  const pos=steps.findIndex(s=>s.key===phase);
- return steps.map((s,i)=>({...s,state:j.status==='completed'||s.key==='request'||(pos>=0&&i<pos)?'done':s.key===phase?(j.status==='failed'?'failed':j.status==='running'?'active':'queued'):'waiting'}));
+ return steps.map((s,i)=>({...s,state:j.status==='completed'||s.key==='request'||(pos>=0&&i<pos)?'done':s.key===phase?(j.status==='failed'?'failed':j.status==='running'&&j.background?.job_worker_active?'active':'queued'):'waiting'}));
 }
 function watchPdf(el,job,animate=true){
  const id=Number(job.id);if(!Number.isSafeInteger(id)||id<1)return;
@@ -203,11 +203,11 @@ function watchPdf(el,job,animate=true){
   function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?'✓ Investigación terminada y guardada.':'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
   if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
   if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);completed();return;}
-  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported,j.background?.job_worker_active]);
+  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported,j.background?.job_worker_active,j.background?.capacity_available,j.operation,Math.floor(Number(j.age_seconds||0)/5),Math.floor(Number(j.elapsed_seconds||0)/5)]);
   if(signature===w.lastView)return;w.lastView=signature;
   const steps=pdfWorkflow(j),done=steps.filter(s=>s.state==='done').length,card=workNode('div','work-card');
   card.setAttribute('aria-label',j.output==='text'?'Avance de investigación':'Avance del documento PDF');
-  card.append(workHeader(j.status==='failed'?'Generación interrumpida':'Straipy está trabajando',j.output==='text'?'Investigación en internet':j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
+  card.append(workHeader(j.status==='failed'?'Generación interrumpida':j.background?.job_worker_active?'Straipy está trabajando':'Straipy · encargo guardado',j.output==='text'?'Investigación en internet':j.pages_requested?'Documento PDF · '+j.pages_requested+(j.pages_requested===1?' página':' páginas'):'Documento PDF'));
   const track=workNode('div','work-track');track.setAttribute('aria-label',done+' de '+steps.length+' etapas completadas');
   const list=workNode('ol','work-list');
   for(const s of steps){
@@ -219,7 +219,14 @@ function watchPdf(el,job,animate=true){
   }
   const footer=workNode('div','work-footer');footer.append(workNode('strong','',done+' de '+steps.length+' etapas completadas'),workNode('span','','Avance guardado'));
   card.append(track,list,footer);
-  if(j.status!=='failed')card.append(workNode('div','work-meta',j.background?.job_worker_active?'Este trabajo tiene un ejecutor activo · puedes cambiar de pantalla.':j.background?.cron_recent?'Servicio del servidor disponible · esperando ejecución del trabajo.':j.background?.detach_supported?'Ejecución separada disponible · avance guardado.':'Avance guardado · ejecución independiente aún no confirmada.'));
+  if(j.status!=='failed'){
+   const bg=j.background||{},age=Number(j.age_seconds||0),elapsed=Number(j.elapsed_seconds||0);
+   const op={search:'Consultando fuentes',assess:'Evaluando evidencia guardada',synthesize:'Redactando respuesta',design:'Diseñando documento',image:'Creando ilustración',render:'Generando archivo'}[j.operation]||'Procesando';
+   const state=bg.job_worker_active?(j.retry_wait?'Recuperando conexión':j.status==='running'?op:'Preparando siguiente etapa'):j.status==='running'?'Ejecución interrumpida · recuperando último avance':bg.capacity_available===false?'En cola · trabajadores ocupados':j.retry_wait?'En pausa breve antes del reintento':'En cola · esperando trabajador';
+   card.append(workNode('div','work-meta',state+' · '+age+' s en este estado · '+elapsed+' s desde la solicitud.'));
+   if(bg.job_worker_active&&j.status==='running'&&age>=45)card.append(workNode('div','work-meta','El proveedor aún no termina esta operación. Las referencias anteriores permanecen guardadas.'));
+   if(!bg.job_worker_active&&!bg.cron_recent&&!bg.detach_supported)card.append(workNode('div','work-warning','La ejecución sin navegador aún no está confirmada.'));
+  }
   if(j.status==='queued'&&j.error)card.append(workNode('div','work-warning',j.error));
   if(w.errors)card.append(workNode('div','work-warning','Conexión interrumpida. Consultando el último avance guardado…'));
   if(j.status==='failed'){
@@ -234,7 +241,7 @@ function watchPdf(el,job,animate=true){
   try{
    const next=await pdfCall(id);w.job=next;w.errors=0;display();
    const bg=next.background||{},age=Number(next.age_seconds||0);
-   const recover=!bg.job_worker_active&&((next.status==='queued'&&age>=(!bg.cron_recent&&!bg.detach_supported?0:12))||(next.status==='running'&&age>=150));
+   const recover=!bg.job_worker_active&&bg.capacity_available!==false&&((next.status==='queued'&&age>=2)||(next.status==='running'&&age>=5));
    if(!document.hidden&&!w.stopped&&!w.active&&!next.retry_wait&&recover&&Date.now()-w.lastKick>=10000){
     w.active=true;w.lastKick=Date.now();
     void pdfCall(id,'kick').catch(()=>{if(!w.stopped){w.errors++;display();}}).finally(()=>{w.active=false;});

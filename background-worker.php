@@ -16,17 +16,17 @@ function iqia_background_health(PDO $db): array {
 }
 /** Successive durable checkpoints, using existing per-job locks and bounded calls. */
 function iqia_background_drain(callable $step,int $maxSteps=12,int $seconds=240,?callable $pause=null): array {
-    $start=microtime(true);$last=[];$budget=max(1,min(240,$seconds));$limit=max(1,min(12,$maxSteps));
+    $start=hrtime(true);$last=[];$budget=max(1,min(240,$seconds));$limit=max(1,min(12,$maxSteps));
     $pause=$pause??static fn(int $n)=>sleep($n);
     for($i=0;$i<$limit;$i++){
-        if($i>0&&microtime(true)-$start>=$budget)break;
+        if($i>0&&(hrtime(true)-$start)/1e9>=$budget)break;
         $last=$step();
         if(!empty($last['busy'])||($last['status']??'')!=='queued')break;
         $wait=(int)($last['retry_wait']??0);
         // A transient retry is owned by the same worker, not by the browser or the next cron.
         if($wait>0){
             $wait=min(9,$wait+1);
-            if($i+1>=$limit||$budget-(microtime(true)-$start)<=$wait)break;
+            if($i+1>=$limit||$budget-((hrtime(true)-$start)/1e9)<=$wait)break;
             $pause($wait);
             continue;
         }
@@ -41,6 +41,12 @@ function iqia_background_job_health(PDO $db,int $cid,int $uid,int $id,string $ki
     $h=iqia_background_health($db);
     $q=$db->prepare('SELECT IS_FREE_LOCK(?)');$q->execute([iqia_background_lock($cid,$uid,$id,$kind)]);
     $h['job_worker_active']=(int)$q->fetchColumn()===0;
+    // A legacy individual step can also be alive without owning the drain lock.
+    $stageLock=($kind==='pdf'?'iqia_pdf_':'iqia_task_').substr(hash('sha256',$cid.':'.$uid.':'.$id),0,40);
+    $q->execute([$stageLock]);$h['stage_worker_active']=(int)$q->fetchColumn()===0;
+    $h['job_worker_active']=$h['job_worker_active']||$h['stage_worker_active'];
+    $free=0;for($i=1;$i<=3;$i++){$q->execute(['iqia_bg_slot_v1_'.$i]);if((int)$q->fetchColumn()===1)$free++;}
+    $h['capacity_available']=$free>0;
     return $h;
 }
 /** Limit simultaneous long workers on shared hosting; DB connection loss releases slots. */

@@ -28,7 +28,7 @@ async function poll(){
  if(polling||!current)return;polling=true;const id=current;
  try{const d=await api(null,{},id);if(current!==id)return;show(d.task);
  const bg=d.background||{},age=Number(d.task.age_seconds||0);
- if(!bg.job_worker_active&&((d.task.status==='queued'&&age>=(!bg.cron_recent&&!bg.detach_supported?0:12))||(d.task.status==='running'&&age>=150))&&!working&&!document.hidden&&Date.now()-lastKick>=10000){
+ if(!bg.job_worker_active&&bg.capacity_available!==false&&!d.task.retry_wait&&((d.task.status==='queued'&&age>=2)||(d.task.status==='running'&&age>=5))&&!working&&!document.hidden&&Date.now()-lastKick>=10000){
     working=true;lastKick=Date.now();api('kick',{id}).catch(e=>{$('status').textContent=e.message;}).finally(()=>{working=false;});
  }
  }catch(e){$('status').textContent=e.message;}finally{polling=false;}

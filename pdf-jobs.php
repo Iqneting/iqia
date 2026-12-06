@@ -23,7 +23,7 @@ function iqia_work_retryable(Throwable $e): bool {
         ||in_array($e->getMessage(),['response_incomplete_transport','research_evidence_incomplete','research_assessment_incomplete','research_answer_incomplete','pdf_plan_incomplete'],true);
 }
 function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
-    $q=$db->prepare('SELECT j.id,j.message_id,j.stage,j.status,j.error_message,j.attempts,j.spec_json,j.created_at,j.updated_at,TIMESTAMPDIFF(SECOND,j.updated_at,CURRENT_TIMESTAMP) age_seconds,CASE WHEN j.evidence_json IS NOT NULL THEN JSON_CONTAINS_PATH(j.evidence_json,\'one\',\'$.plan\') ELSE 0 END has_plan,CASE WHEN j.evidence_json IS NOT NULL THEN JSON_CONTAINS_PATH(j.evidence_json,\'one\',\'$.image_done\') ELSE 0 END has_image_done,CASE WHEN j.evidence_json IS NOT NULL THEN COALESCE(JSON_LENGTH(j.evidence_json,\'$.sources\'),0) ELSE 0 END source_count,COALESCE(JSON_EXTRACT(j.evidence_json,\'$.batches_done\'),0) batches_done,a.id artifact_id,a.title,a.page_count FROM iqia_pdf_jobs j LEFT JOIN iqia_pdf_artifacts a ON a.id=j.artifact_id AND a.company_id=j.company_id AND a.user_id=j.user_id WHERE j.company_id=? AND j.user_id=? AND j.id=?');$q->execute([$cid,$uid,$id]);$r=$q->fetch();
+    $q=$db->prepare('SELECT j.id,j.message_id,j.stage,j.status,j.error_message,j.attempts,j.spec_json,j.created_at,j.updated_at,TIMESTAMPDIFF(SECOND,j.updated_at,CURRENT_TIMESTAMP) age_seconds,CASE WHEN j.evidence_json IS NOT NULL THEN JSON_CONTAINS_PATH(j.evidence_json,\'one\',\'$.plan\') ELSE 0 END has_plan,CASE WHEN j.evidence_json IS NOT NULL THEN JSON_CONTAINS_PATH(j.evidence_json,\'one\',\'$.image_done\') ELSE 0 END has_image_done,CASE WHEN j.evidence_json IS NOT NULL THEN COALESCE(JSON_LENGTH(j.evidence_json,\'$.sources\'),0) ELSE 0 END source_count,COALESCE(JSON_EXTRACT(j.evidence_json,\'$.batches_done\'),0) batches_done,CASE WHEN j.evidence_json IS NOT NULL THEN COALESCE(JSON_EXTRACT(j.evidence_json,\'$.awaiting_assessment\')=true,0) ELSE 0 END awaiting_assessment,TIMESTAMPDIFF(SECOND,j.created_at,CURRENT_TIMESTAMP) elapsed_seconds,a.id artifact_id,a.title,a.page_count FROM iqia_pdf_jobs j LEFT JOIN iqia_pdf_artifacts a ON a.id=j.artifact_id AND a.company_id=j.company_id AND a.user_id=j.user_id WHERE j.company_id=? AND j.user_id=? AND j.id=?');$q->execute([$cid,$uid,$id]);$r=$q->fetch();
     if(!$r)return null;
     $out=['id'=>(int)$r['id'],'message_id'=>(int)$r['message_id'],'stage'=>$r['stage'],'status'=>$r['status'],'error'=>$r['error_message'],'attempts'=>(int)$r['attempts']];
     $spec=json_decode($r['spec_json'],true)?:[];
@@ -35,6 +35,8 @@ function iqia_pdf_job_get(PDO $db,int $cid,int $uid,int $id): ?array {
     $out['output']=$spec['output']??'pdf';
     $out['batches_done']=(int)($spec['batches_final']??$r['batches_done']);$out['batches_total']=(int)($spec['batches_total']??1);$out['adaptive_research']=!empty($spec['adaptive_research']);
     $out['age_seconds']=max(0,(int)$r['age_seconds']);
+    $out['elapsed_seconds']=max(0,(int)$r['elapsed_seconds']);
+    $out['operation']=$r['stage']==='research'?((int)$r['awaiting_assessment']===1?'assess':'search'):($out['output']==='text'?'synthesize':$out['phase']);
     $out['retry_wait']=$r['status']==='queued'&&$r['error_message']?max(0,8-(int)$r['age_seconds']):0;
     if($out['output']==='text'&&$r['status']==='completed'){
         $q=$db->prepare("SELECT content FROM iqia_messages WHERE company_id=? AND id=? AND role='assistant'");$q->execute([$cid,$r['message_id']]);$out['result_text']=(string)$q->fetchColumn();
@@ -90,9 +92,16 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
     try{
         $q=$db->prepare('SELECT * FROM iqia_pdf_jobs WHERE company_id=? AND user_id=? AND id=?');$q->execute([$cid,$uid,$id]);$j=$q->fetch();if(!$j)throw new DomainException('Documento no disponible.');
         if(!in_array($j['status'],['queued','running'],true))return iqia_pdf_job_get($db,$cid,$uid,$id);
-        // A previous crashed request may have incurred charges: stop rather than silently repeat it.
+        // Owning this stage lock proves no previous connection still owns the call.
+        // Read-only search/text may recover once; image generation and other uncertain paid effects remain paused.
         if($j['status']==='running'){
-            $q=$db->prepare("UPDATE iqia_pdf_jobs SET status='failed',error_message='La etapa anterior se interrumpió. Reintenta para continuar.' WHERE id=? AND company_id=? AND user_id=?");$q->execute([$id,$cid,$uid]);return iqia_pdf_job_get($db,$cid,$uid,$id);
+            $spec=json_decode($j['spec_json'],true)?:[];
+            $safe=$j['stage']==='research'||($j['stage']==='design'&&($spec['output']??'pdf')==='text');
+            if(!$safe||(int)$j['attempts']>=2){
+                $q=$db->prepare("UPDATE iqia_pdf_jobs SET status='failed',error_message='La etapa anterior se interrumpió. Reintenta para continuar.' WHERE id=? AND company_id=? AND user_id=?");$q->execute([$id,$cid,$uid]);return iqia_pdf_job_get($db,$cid,$uid,$id);
+            }
+            $q=$db->prepare("UPDATE iqia_pdf_jobs SET status='queued',error_message=NULL WHERE id=? AND company_id=? AND user_id=? AND status='running'");
+            $q->execute([$id,$cid,$uid]);$j['status']='queued';$j['error_message']=null;
         }
         if($j['error_message']&&$j['status']==='queued'){
             $now=$db->prepare('SELECT TIMESTAMPDIFF(SECOND,updated_at,CURRENT_TIMESTAMP) FROM iqia_pdf_jobs WHERE id=? AND company_id=? AND user_id=?');$now->execute([$id,$cid,$uid]);if((int)$now->fetchColumn()<8)return iqia_pdf_job_get($db,$cid,$uid,$id);

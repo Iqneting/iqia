@@ -73,7 +73,9 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
         if(!in_array($task['status'],['queued','running'],true))return ['status'=>$task['status']];
         $context=json_decode($task['context_json'],true,512,JSON_THROW_ON_ERROR);
         $adaptive=!empty($context['adaptive_execution']);
-        if($adaptive&&$task['status']==='running'){
+        // This engine currently produces only text and public research, never external side effects.
+        // Recover one lost read-only stage, bounded by the persisted attempt count.
+        if($adaptive&&$task['status']==='running'&&(int)$task['attempts']>=2){
             $q=$db->prepare("UPDATE iqia_tasks SET status='failed',error_message='Ejecución interrumpida; se conservó el último avance. Confirma el reintento.' WHERE company_id=? AND user_id=? AND id=? AND status='running'");$q->execute([$cid,$uid,$id]);return iqia_task_get($db,$cid,$uid,$id);
         }
         if($adaptive&&$task['status']==='queued'&&$task['error_message']){

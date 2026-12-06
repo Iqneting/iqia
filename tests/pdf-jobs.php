@@ -119,3 +119,13 @@ $j=iqia_background_drain(function()use($db,$recoverId,$fixture,&$calls){
     $db->prepare("UPDATE iqia_pdf_jobs SET updated_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 10 SECOND) WHERE id=?")->execute([$recoverId]);
 });
 ok($calls===4&&$waited>0&&$j['status']==='completed'&&str_contains($j['result_text'],'https://example.org/recovered'),'complete durable research recovers from timeout in one server drain');
+
+$j=iqia_pdf_job_create($db,1,11,101,$msg4,str_repeat('7',32),$p4,$spec4,true);$orphan=$j['id'];
+$j=iqia_pdf_job_step($db,1,11,$orphan,'fixture',fn()=> $fixture('Hallazgo persistido',[['type'=>'url_citation','url'=>'https://example.org/persisted','title'=>'Persisted']]));
+ok($j['operation']==='assess'&&$j['sources_count']===1,'operation identifies assessment and saved evidence');
+$db->prepare("UPDATE iqia_pdf_jobs SET status='running',attempts=1 WHERE id=?")->execute([$orphan]);
+$j=iqia_pdf_job_step($db,1,11,$orphan,'fixture',fn()=> $fixture(json_encode(['decision'=>'finish','next_subject'=>'','limitations'=>''])));
+ok($j['stage']==='design'&&$j['sources_count']===1,'orphaned read-only call recovers once without losing saved search');
+$db->prepare("UPDATE iqia_pdf_jobs SET status='running',attempts=2 WHERE id=?")->execute([$orphan]);
+$j=iqia_pdf_job_step($db,1,11,$orphan,'fixture',fn()=>throw new LogicException('no third charge'));
+ok($j['status']==='failed'&&$j['sources_count']===1,'repeated orphan pauses and preserves evidence');

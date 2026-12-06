@@ -1,6 +1,6 @@
 {
-  "version": "0.3.28",
-  "release": "straipy-background-recovery",
+  "version": "0.3.29",
+  "release": "straipy-worker-liveness",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -88,7 +88,14 @@
     "server-owned-transient-backoff",
     "job-worker-lock",
     "job-specific-worker-health",
-    "orphan-recovery-with-live-cron"
+    "orphan-recovery-with-live-cron",
+    "parallel-cli-dispatch",
+    "separate-maintenance-lock",
+    "actual-stage-worker-health",
+    "capacity-aware-recovery",
+    "bounded-read-only-orphan-recovery",
+    "real-stage-timing",
+    "adaptive-retry-effort"
   ],
   "date": "2026-12-06"
 }

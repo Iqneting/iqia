@@ -72,3 +72,11 @@ try{
     if($s3!==null)iqia_background_release($db3,$s3);
     iqia_background_release($db2,$s2);iqia_background_release($db,$s1);
 }
+
+$stageLock='iqia_task_'.substr(hash('sha256','1:11:'.$id),0,40);
+$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$stageLock]);
+try{
+    $h=iqia_background_job_health($db2,1,11,$id,'task');
+    ensure($h['stage_worker_active']&&$h['job_worker_active'],'legacy stage lock reports actual worker activity to another connection');
+}finally{iqia_background_release($db,$stageLock);}
+ensure(!iqia_background_job_health($db2,1,11,$id,'task')['job_worker_active'],'no false activity after release');
