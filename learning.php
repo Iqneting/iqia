@@ -34,7 +34,7 @@ function iqia_learning_relevant(PDO $db,int $cid,int $uid,string $query,int $lim
     $recent=iqia_learning_context($db,$cid,$uid);
     $terms=iqia_retrieval_terms($query);$matched=[];
     if($terms){
-        $where=implode(' OR ',array_fill(0,count($terms),"(f.fact LIKE ? OR f.fact_key LIKE ? OR f.evidence LIKE ?)"));
+        $where=implode(' OR ',array_fill(0,count($terms),"(f.fact LIKE ? OR CONVERT(f.fact_key USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ? OR f.evidence LIKE ?)"));
         $q=$db->prepare("SELECT f.fact_key,f.category,f.fact,f.state,f.source_message_id FROM iqia_learning_facts f WHERE f.company_id=? AND f.user_id=? AND NOT EXISTS (SELECT 1 FROM iqia_learning_facts n WHERE n.company_id=f.company_id AND n.user_id=f.user_id AND n.fact_key=f.fact_key AND n.source_message_id>f.source_message_id) AND (".$where.") ORDER BY f.source_message_id DESC LIMIT 80");
         $args=[$cid,$uid];foreach($terms as $term)array_push($args,'%'.$term.'%','%'.$term.'%','%'.$term.'%');$q->execute($args);$matched=$q->fetchAll();
         usort($matched,static function($a,$b)use($terms){

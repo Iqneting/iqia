@@ -38,5 +38,5 @@ function iqia_memory_context(PDO $db,int $cid,int $uid,string $query=''): array 
     $q=$db->prepare("SELECT x.id,LEFT(x.content,2000) AS content,x.created_at FROM iqia_memories x JOIN iqia_messages m ON m.company_id=x.company_id AND m.id=x.source_message_id JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id WHERE x.company_id=? AND c.user_id=? AND x.category='explicit' AND (".$where.") ORDER BY x.id DESC LIMIT 30");
     $args=[$cid,$uid];foreach($terms as $term)$args[]='%'.$term.'%';$q->execute($args);
     $unique=array_column(array_merge($q->fetchAll(),array_slice($recent,0,10)),null,'id');
-    return iqia_context_rows(array_values($unique),10000,20);
+    $selected=iqia_context_rows(array_values($unique),10000,20);usort($selected,static fn($a,$b)=>(int)$a['id']<=>(int)$b['id']);return $selected;
 }

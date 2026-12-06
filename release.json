@@ -1,5 +1,5 @@
 {
-  "version": "0.3.14",
+  "version": "0.3.15",
   "release": "straipy-cognition-consolidation",
   "features": [
     "context-continuity",
@@ -36,7 +36,8 @@
     "explicit-chat-task-creation",
     "task-provider-terminal-stop",
     "adaptive-web-tool-routing",
-    "review-token-accounting"
+    "review-token-accounting",
+    "utf8-compatible-memory-retrieval"
   ],
   "date": "2026-12-05"
 }
