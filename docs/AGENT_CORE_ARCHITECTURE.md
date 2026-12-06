@@ -1,0 +1,50 @@
+# Straipy — arquitectura de agentes y estabilidad
+Fecha: 2026-12-06. Base: a29550e27d93ee3e0adc6b1b3c1a980a1687883a (0.3.24). Diseño propuesto, no implementado en producción.
+
+## Referencias y alcance
+Se estudió la documentación pública de Manuel de León (Sinergéticos):
+- https://manueldeleonm.com/recursos/oficina-virtual-ia/
+- https://manueldeleonm.com/recursos/equipo-de-agentes-para-tu-negocio/
+
+El patrón útil es especialización mediante instrucciones versionadas, coordinación, transferencia de resultados, revisión y control de gasto. Su ejemplo usa Codex, Claude y OpenRouter; es una guía didáctica, no evidencia de disponibilidad industrial. No se copia código externo ni se añade proveedor sin autorización. Se conserva OpenAI, PHP/MariaDB, diseño, chat, archivos y datos de Straipy.
+
+## Diagnóstico comprobado por inspección
+1. orchestrator.php usa expresiones regulares para activar búsqueda. La expresión busca(?:r|me)? no incluye búscame con acento; la petición real «A ver búscame información de la empresa arte taco tacos de canasta» no coincide con esa regla. El modelo puede responder que no tiene búsqueda porque no recibe la herramienta.
+2. pdf-engine.php: iqia_pdf_research sustituye todo input por el último mensaje. La continuación «Haz una investigación profunda» pierde su referente. El contexto sí existe en chat.php antes de llegar a esa función.
+3. La investigación exige salida completed, texto y citas en cada bloque. La ausencia de citas o respuesta incompleta se convierte en error genérico, aunque hay que distinguir evidencia insuficiente, tema ambiguo, proveedor interrumpido y ausencia real de resultados. La captura no determina cuál ocurrió.
+4. Las consultas normales, decisiones, investigación persistente, tareas y archivos no comparten un contrato de ejecución único. Los mecanismos ya existentes de persistencia, bloqueo, reintento y PDF son reutilizables; no se deben duplicar.
+5. CI con proveedor simulado no prueba la disponibilidad real ni la calidad de búsquedas. El marcador release.json no prueba el flujo autenticado.
+
+## Arquitectura objetivo
+Un coordinador recibe el mensaje y contexto reciente. Produce un contrato validado: objetivo, tema resuelto, requisitos, necesidad de fuentes externas, profundidad, tipo de entregable, restricciones y pasos. La clasificación semántica se combina con reglas deterministas de seguridad y capacidades disponibles; las palabras clave son apoyo, no puerta única. Saludos y operaciones locales no requieren búsqueda. Un seguimiento conserva el referente anterior; si no puede resolverse, pide una aclaración concreta. No trasladar indiscriminadamente el historial privado a consultas públicas.
+
+Módulos especializados, no agentes simultáneos por defecto:
+- Coordinador: resuelve intención, dependencias, contexto, límites y modalidad.
+- Investigador: consulta herramientas reales, registra evidencia por bloque con procedencia y fechas cuando existan. No sustituye una búsqueda por un enlace genérico ni inventa resultados.
+- Analista: organiza evidencia, identifica discrepancias y separa hechos, estimaciones y vacíos.
+- Documental: genera entregables desde evidencia guardada, comprueba formato, cantidad de páginas, imágenes y archivo íntegro.
+- Verificador: comprueba requisitos, coherencia, citas y estado real del entregable; devuelve defectos concretos al módulo correspondiente. Usar validación determinista antes que llamadas adicionales.
+- Presentación: chat breve y natural; tarjeta de investigación y modal, archivos reales descargables. La futura voz reutiliza el mismo coordinador.
+
+## Contrato de ejecución
+Una ejecución persistente por solicitud con identificador, empresa, usuario, conversación, tipo de salida, versión de habilidad, plan, etapas, intentos, referencias, presupuesto, estado y resultado. Reutilizar tablas existentes mediante migraciones compatibles o adaptadores, sin eliminar registros.
+Estados explícitos: registrada, aclaración necesaria, lista, ejecutando, esperando recuperación, parcial con evidencia, completada, fallo recuperable, fallo definitivo. No marcar completada antes de confirmar persistencia.
+Bloqueo/lease y control de concurrencia. Una operación remota incierta no se repite indefinidamente. Reintentos acotados con espera, clasificación de cuota, autenticación, errores de transporte, evidencia incompleta y datos inválidos. Registrar métricas sin claves, contenido sensible ni credenciales. Limitar consumo por encargo. Guardar fuentes antes de síntesis; si una fase posterior falla, conservar evidencia y ofrecer salida parcial claramente marcada. Si no hay fuentes, no presentar hechos como verificados.
+Adaptadores de proveedor y herramientas con capacidades declaradas. No añadir Google Places, OpenRouter ni otros cargos como requisito de esta etapa. Si el usuario deshabilita internet, respetarlo.
+
+## Implementación y puerta de publicación
+Trabajar en esta rama, conservar main y datos. Primero consolidar coordinador y resolver contexto; luego adaptar los caminos existentes a un contrato y validadores comunes. Integrar revisión de resultado y observabilidad; evitar llamadas redundantes. Mantener contratos actuales de chat y PDF. No lanzar cada modificación a producción. Validar en entorno aislado y entregar una única versión coherente.
+
+Criterios de aceptación (casos de regresión en research-regression-cases.json):
+- «búscame» con acentos, errores comunes, entidades, solicitudes implícitas y seguimientos conservan la intención correcta.
+- Continuaciones retoman el asunto, no investigan literalmente instrucciones vagas ni un tema anterior no relacionado.
+- Consulta sin internet, saludo, cálculo y redacción no disparan búsquedas innecesarias.
+- Pérdida de red y proveedor incompleto conservan evidencia y muestran estado real; no se repiten cobros sin control.
+- Cuota y credenciales fallidas detienen el ciclo; jamás se generan fuentes ficticias.
+- Investigación normal y profunda, PDF con y sin imágenes, tarjeta/modal, recarga, privacidad por empresa y usuario siguen funcionando.
+- Verificar JavaScript y PHP, integración MariaDB, archivos reales en lector, recarga y concurrencia.
+- Prueba autenticada con proveedor real en entorno de pruebas autorizado, costo acotado, sin datos reales de clientes. Pruebas simuladas por sí solas no autorizan afirmar estabilidad de producción.
+- No cambiar DNS, hosting, credenciales, modelo ni voz hasta que el núcleo pase las comprobaciones.
+
+## Límites actuales
+La guía pública no contiene una solución lista para instalar en Straipy. No se ha inspeccionado el repositorio externo de skills porque el acceso público devolvió error. Esta rama documenta el rediseño y casos de aceptación; todavía no modifica la ejecución. Se requiere acceso a entorno autenticado para certificación real. No se promete disponibilidad absoluta de servicios externos.

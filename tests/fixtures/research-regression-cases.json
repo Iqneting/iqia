@@ -1,0 +1,109 @@
+[
+  {
+    "id": "accented-search",
+    "message": "A ver búscame información de la empresa arte taco tacos de canasta",
+    "expected": {
+      "external": true,
+      "topic": "Arte Taco, tacos de canasta",
+      "needs_real_search": true
+    }
+  },
+  {
+    "id": "followup-deep",
+    "history": [
+      {
+        "role": "user",
+        "content": "Busca información sobre Arte Taco, tacos de canasta"
+      },
+      {
+        "role": "assistant",
+        "content": "Información previa sobre Arte Taco."
+      }
+    ],
+    "message": "Haz una investigación profunda",
+    "expected": {
+      "external": true,
+      "topic": "Arte Taco, tacos de canasta",
+      "depth": "deep"
+    }
+  },
+  {
+    "id": "no-topic",
+    "message": "Haz una investigación profunda",
+    "history": [],
+    "expected": {
+      "clarification_required": true,
+      "no_paid_search": true
+    }
+  },
+  {
+    "id": "no-web",
+    "message": "Analiza estos datos sin consultar internet",
+    "expected": {
+      "external": false
+    }
+  },
+  {
+    "id": "ordinary-chat",
+    "message": "Hola, ¿cómo estás?",
+    "expected": {
+      "external": false
+    }
+  },
+  {
+    "id": "arithmetic",
+    "message": "Calcula el 50% de 18000",
+    "expected": {
+      "external": false
+    }
+  },
+  {
+    "id": "partial-evidence",
+    "scenario": "First search block returns real citations; second block times out",
+    "expected": {
+      "preserve_first_block": true,
+      "not_claim_complete": true,
+      "bounded_recovery": true
+    }
+  },
+  {
+    "id": "quota",
+    "scenario": "Provider rejects with insufficient_quota",
+    "expected": {
+      "automatic_retry": false
+    }
+  },
+  {
+    "id": "no-results",
+    "scenario": "Provider completes search but cannot corroborate entity",
+    "expected": {
+      "no_fabricated_sources": true,
+      "clear_limit": true
+    }
+  },
+  {
+    "id": "pdf-file",
+    "scenario": "PDF design and illustration completed",
+    "expected": {
+      "persist_before_confirmation": true,
+      "readable_pdf": true,
+      "exact_pages": true
+    }
+  },
+  {
+    "id": "reload",
+    "scenario": "Reload while research is running and again after completion",
+    "expected": {
+      "resume_status": true,
+      "completed_card": true,
+      "full_result_in_modal": true
+    }
+  },
+  {
+    "id": "tenant-isolation",
+    "scenario": "Another company or user requests job or artifact",
+    "expected": {
+      "access_denied": true
+    }
+  }
+]
