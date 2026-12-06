@@ -1,0 +1,3 @@
+# Straipy: PDF desde conversación
+
+La petición de PDF activa una ruta estructurada. La investigación usa web_search cuando corresponde y referencias de anotaciones reales. PDF de 1–12 páginas, plantilla editorial con dos tarjetas por página y fuentes discretas. Descarga privada persistida en MariaDB junto al mensaje, aislada por usuario y empresa. Clave de solicitud evita repetir una generación guardada. No requiere Composer ni ejecutar HTML. Gráficos especializados y Word/Excel desde chat requieren desarrollo separado. Pruebas con proveedor simulado; resultado real autenticado requiere verificación desde la cuenta.

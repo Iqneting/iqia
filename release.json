@@ -1,6 +1,6 @@
 {
-  "version": "0.3.15",
-  "release": "straipy-cognition-consolidation",
+  "version": "0.3.16",
+  "release": "straipy-native-pdf-research",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -37,7 +37,11 @@
     "task-provider-terminal-stop",
     "adaptive-web-tool-routing",
     "review-token-accounting",
-    "utf8-compatible-memory-retrieval"
+    "utf8-compatible-memory-retrieval",
+    "private-downloadable-pdf",
+    "exact-page-layout",
+    "structured-research-to-document",
+    "discreet-collapsible-sources"
   ],
   "date": "2026-12-05"
 }

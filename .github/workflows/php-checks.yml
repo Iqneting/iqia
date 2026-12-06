@@ -68,3 +68,12 @@ jobs:
           IQIA_TEST_USER: iqia_test
           IQIA_TEST_PASSWORD: iqia_test
         run: php tests/advanced-evaluation.php
+
+      - name: Native PDF document checks
+        run: |
+          IQIA_PDF_TEST_OUTPUT=/tmp/straipy-test.pdf php tests/pdf-engine.php
+          if ! command -v pdfinfo >/dev/null; then sudo apt-get update && sudo apt-get install -y poppler-utils; fi
+          pdfinfo /tmp/straipy-test.pdf | grep -E '^Pages:[[:space:]]+3$'
+          pdftotext /tmp/straipy-test.pdf /tmp/straipy-test.txt
+          grep -q 'México' /tmp/straipy-test.txt
+          pdftoppm -f 1 -l 1 -scale-to 900 -png /tmp/straipy-test.pdf /tmp/straipy-test-render

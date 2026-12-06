@@ -1,0 +1,27 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+require_once __DIR__.'/../pdf-engine.php';
+function pdfCheck(bool $v,string $name):void{if(!$v)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
+$msg='Muy bien quiero que busques el internet o me investigues oficinas virtuales operadas con empleos digitales busca información realmente relevante en 2026 en Ciudad de México y hazme una presentación sumamente visual en formato pdf de tres páginas';
+$spec=iqia_pdf_intent($msg);$route=iqia_route($msg,[]);
+pdfCheck($spec['pages']===3&&$spec['landscape']&&count($route['tools'])===1,'real reported request routes to three-page research PDF');
+pdfCheck(iqia_pdf_intent('¿Qué es un PDF?')===null&&iqia_pdf_intent('Dame el código para generar PDF')===null,'explanations do not generate artifacts');
+$card=['heading'=>'Hallazgo principal','body'=>str_repeat('La operación de México incluye información útil y costos verificados. ',4)];
+$page=['heading'=>'Operación digital en México','summary'=>'Comparación de alternativas con evidencia y alcance confirmado.','cards'=>[$card,$card],'takeaway'=>'Validar los requisitos antes de contratar.','references'=>[1]];
+$plan=['title'=>'Oficinas digitales en México','pages'=>[$page,$page,$page]];
+$fixture=static function(string $text,array $ann=[]):array{return ['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$text,'annotations'=>$ann]]]]];};
+$n=0;
+$provider=function($key,$payload,$emit,$timeout)use(&$n,$fixture,$plan){
+    $n++;
+    if($n===1){pdfCheck(isset($payload['tools'])&&!isset($payload['text']['format']),'research uses actual tool route');return $fixture('Hallazgos citados.',[['type'=>'url_citation','url'=>'https://example.org/evidence','title'=>'Fuente sintética']]);}
+    pdfCheck(!isset($payload['tools'])&&$payload['text']['format']['strict']===true&&$emit===null,'internal plan not streamed');
+    return $fixture(json_encode($plan,JSON_UNESCAPED_UNICODE));
+};
+$file=iqia_pdf_generate('fixture',['instructions'=>'Base','input'=>[['role'=>'user','content'=>$msg]],'model'=>'fixture','store'=>false],$route,$spec,null,$provider);
+pdfCheck($n===2&&$file['pages']===3&&str_starts_with($file['pdf'],'%PDF-1.4'),'two bounded calls create actual PDF bytes');
+pdfCheck(substr_count($file['pdf'],'/Type /Page /Parent')===3&&str_contains($file['pdf'],'/URI (https://example.org/evidence)'),'exact pages and linked sources');
+$bad=$plan;$bad['pages'][0]['references']=[99];$caught=false;try{iqia_pdf_validate($bad,3,[['url'=>'https://example.org']]);}catch(RuntimeException $e){$caught=true;}pdfCheck($caught,'invented reference rejected');
+$target=getenv('IQIA_PDF_TEST_OUTPUT');if($target)file_put_contents($target,$file['pdf']);
+$portrait=iqia_pdf_render($plan,[['url'=>'https://example.org/evidence']],false);pdfCheck(substr_count($portrait,'/Type /Page /Parent')===3,'portrait preserves pages');
+echo "PDF generation checks passed.\n";
