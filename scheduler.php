@@ -46,32 +46,12 @@ try{
         $q=$db->query("SELECT c.company_id,c.user_id,MIN(m.id) oldest FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.role='user' AND m.id>COALESCE(p.last_message_id,0) GROUP BY c.company_id,c.user_id ORDER BY oldest LIMIT 10");
         foreach($q->fetchAll() as $t){
             if(microtime(true)-$start>=85)break;
-            try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key']))continue;
+            try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key'])||!iqia_budget_learning($cid))continue;
                 $r=iqia_learning_process($db,$cid,(int)$t['user_id'],$config['openai_api_key'],$config['openai_model']??'gpt-6.2-astra',1);
                 if(empty($r['busy']))break;
             }catch(Throwable $e){$errors++;error_log('IQIA scheduler learning: '.get_class($e));}
         }
-        // Real evaluations are limited to the development installation with exactly one company.
-        if(microtime(true)-$start<90&&(int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()===1){
-            try{$cid=(int)$db->query('SELECT id FROM iqia_companies LIMIT 1')->fetchColumn();$config=iqia_ai_config($cid);
-                if(!empty($config['openai_api_key'])){
-                    $report=iqia_eval_report($db,$cid);
-                    if($report['diagnostic_paused']){
-                        $recovery=iqia_eval_recover($db,$cid,$config);
-                        if(($recovery['status']??'')==='blocked')$errors++;
-                    }else{
-                        if($report['passed']===$report['total']){
-                            $advanced=iqia_eval_report($db,$cid,IQIA_ADVANCED_SUITE);
-                            if(!$advanced['diagnostic_paused']&&$advanced['done']<$advanced['total'])$advanced=iqia_eval_step($db,$cid,$config,null,IQIA_ADVANCED_SUITE);
-                            if(!empty($advanced['diagnostic_paused']))$errors++;
-                        }else{
-                            $report=iqia_eval_step($db,$cid,$config);
-                            if(!empty($report['diagnostic_paused']))$errors++;
-                        }
-                    }
-                }
-            }catch(Throwable $e){$errors++;error_log('IQIA scheduler evaluation: '.get_class($e));}
-        }
+        // Paid evaluations are owner initiated only; never execute from cron.
         }
         }
     }finally{

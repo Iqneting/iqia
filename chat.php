@@ -160,7 +160,7 @@ try {
         $remembered=iqia_memory_capture($db,$cid,$uid,$mid,$msg);
         if($remembered)$answer.="\n\n[Dato guardado en tu memoria de Straipy.]";
         $q->execute([$cid,$conv,'assistant',$answer]);$db->commit();
-        $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>true,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
+        $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
         }
         }
     }
@@ -184,7 +184,7 @@ if($method==='POST'&&$status===200&&!empty($out['saved'])&&$db instanceof PDO&&(
         ignore_user_abort(true);$finish();iqia_background_after_response($db,$cid,$uid,$id,$kind,$key,$model);exit;
     }
 }
-if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&!isset($out['pdf_job'])&&$finish&&$db instanceof PDO){
+if($method==='POST'&&$status===200&&!empty($out['saved'])&&!isset($out['task_id'])&&!isset($out['artifact'])&&!isset($out['pdf_job'])&&$finish&&$db instanceof PDO&&iqia_budget_learning($cid)){
     // Response is sent before extraction; do not claim learning is already complete.
     $out['learning_pending']=true;
     if($stream)iqia_emit(['type'=>'done']+$out);

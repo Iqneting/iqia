@@ -17,6 +17,7 @@ try{
     if(!$q->fetchColumn()){http_response_code(403);exit;}
     $config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';
     if(!is_string($key)||trim($key)===''){http_response_code(422);exit;}
+    if(!iqia_budget_learning($cid)){echo '{"ok":true,"disabled":true}';exit;}
     @set_time_limit(85);ignore_user_abort(true);
     echo json_encode(iqia_learning_process($db,$cid,$uid,$key,$config['openai_model']??'gpt-6.2-astra',2));
 }catch(Throwable $e){http_response_code(503);echo '{"ok":false}';error_log('IQIA learn worker: '.get_class($e).' / '.$e->getCode());}

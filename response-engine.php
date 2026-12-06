@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/budget.php';
 function iqia_stream_start(): void {
     header('Content-Type: application/x-ndjson; charset=UTF-8');
     header('X-Accel-Buffering: no');
@@ -22,6 +23,7 @@ function iqia_response_error_code(string $raw): string {
 }
 function iqia_response_diagnostic(Throwable $e): string {
     $m=$e->getMessage();
+    if(iqia_budget_error($e))return match($m){'budget_limit'=>'Límite de llamadas de Straipy alcanzado. Revisa Configurar IA.','budget_quota_paused'=>'Cuota del proveedor pausada. Revisa facturación y reanuda en Configurar IA.',default=>'Control de consumo temporalmente no disponible.'};
     if(preg_match('/^response_http_([1-5][0-9]{2})(?::([a-z_]+))?$/D',$m,$p)){
         $http=(int)$p[1];$code=$p[2]??'';
         $allowed=['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','invalid_request_error','invalid_value','unsupported_parameter','unsupported_value','missing_required_parameter','context_length_exceeded','server_error','billing_hard_limit_reached','invalid_json','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded','server_is_overloaded','slow_down'];
@@ -37,6 +39,7 @@ function iqia_response_diagnostic(Throwable $e): string {
 /** Do not issue another paid request immediately after a provider rejects the first.
  * Some SSE failures report HTTP 200 with a fixed error code. */
 function iqia_response_terminal_error(Throwable $e): bool {
+    if(iqia_budget_error($e))return true;
     $m=$e->getMessage();
     if(!preg_match('/^response_http_([1-5][0-9]{2})(?::([a-z_]+))?$/D',$m,$p))return false;
     $http=(int)$p[1];
@@ -44,6 +47,13 @@ function iqia_response_terminal_error(Throwable $e): bool {
         in_array($p[2]??'',['invalid_api_key','insufficient_quota','rate_limit_exceeded','model_not_found','permission_denied','billing_hard_limit_reached','project_spend_limit_exceeded','api_key_spend_limit_exceeded','organization_usage_limit_exceeded'],true);
 }
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
+    $purpose=$payload['text']['format']['name']??(!empty($payload['tools'])?'web_research':'response');
+    $ticket=iqia_budget_begin($key,$purpose,(string)($payload['model']??'unknown'));
+    try{$r=iqia_response_transport($key,$payload,$emit,$timeout);}
+    catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}
+    iqia_budget_finish($ticket,$r);return $r;
+}
+function iqia_response_transport(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $stream=$emit!==null;$payload['stream']=$stream;
     $ch=curl_init('https://api.openai.com/v1/responses');
     $result=null;$buffer='';$event='';$failure=false;$errorBody='';$errorCode='';

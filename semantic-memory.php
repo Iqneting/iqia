@@ -1,15 +1,18 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/response-engine.php';
 
 /** MVP: incremental vector index, private to each user and company. */
 function iqia_embedding_allowed(string $s): bool {
     return strlen(trim($s))>=12 && !preg_match('/(?:sk-[a-z0-9_-]{20,}|-----BEGIN .*PRIVATE KEY-----|(?:contrase(?:ñ|n)a|password|api[\s_-]*key|secret|token)\s*[:=])/iu',$s);
 }
 function iqia_embed_batch(string $key,array $texts): array {
+    $ticket=iqia_budget_begin($key,'embeddings','text-embedding-3-small');
+    try{
     $ch=curl_init('https://api.openai.com/v1/embeddings');
     curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>12,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode(['model'=>'text-embedding-3-small','dimensions'=>512,'input'=>array_values($texts),'encoding_format'=>'float'],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]);
     $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
-    if($raw===false||$http!==200)throw new RuntimeException('embedding_http_'.$http);
+    if($raw===false||$http!==200)throw new RuntimeException('response_http_'.$http.':'.iqia_response_error_code((string)$raw));
     $r=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$vectors=[];
     foreach($r['data']??[] as $item){
         $i=$item['index']??null;$v=$item['embedding']??null;
@@ -18,7 +21,8 @@ function iqia_embed_batch(string $key,array $texts): array {
         $vectors[$i]=$v;
     }
     if(count($vectors)!==count($texts))throw new RuntimeException('embedding_incomplete');
-    return $vectors;
+    }catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}
+    iqia_budget_finish($ticket,$r);return $vectors;
 }
 function iqia_cosine(array $a,array $b): float {
     if(count($a)!==512||count($b)!==512)return -1.0;

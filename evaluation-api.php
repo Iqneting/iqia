@@ -26,9 +26,10 @@ try{
     $manual=($v['manual']??false)===true;
     // Only the single-company development installation can auto-test by default.
     // Multi-tenant installations require an explicit owner action, avoiding unintended client charges.
-    if(!$manual&&(int)$db->query('SELECT COUNT(*) FROM iqia_companies')->fetchColumn()!==1)eval_json(['disabled'=>true]);
+    if(!$manual)eval_json(['disabled'=>true]);
     $config=iqia_ai_config($cid);
     if(empty($config['openai_api_key']))eval_json(['disabled'=>true]);
+    iqia_budget_purpose('evaluation');
     ignore_user_abort(true);@set_time_limit(150);
     eval_json(iqia_eval_step($db,$cid,$config,null,$suite));
 }catch(DomainException $e){eval_json(['error'=>$e->getMessage()],422);}

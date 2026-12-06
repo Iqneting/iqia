@@ -1,6 +1,6 @@
 {
-  "version": "0.3.29",
-  "release": "straipy-worker-liveness",
+  "version": "0.3.30",
+  "release": "straipy-consumption-governor",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -95,7 +95,12 @@
     "capacity-aware-recovery",
     "bounded-read-only-orphan-recovery",
     "real-stage-timing",
-    "adaptive-retry-effort"
+    "adaptive-retry-effort",
+    "atomic-api-attempt-ledger",
+    "owner-managed-call-limits",
+    "provider-quota-circuit",
+    "manual-paid-evaluation",
+    "opt-in-paid-learning"
   ],
   "date": "2026-12-06"
 }

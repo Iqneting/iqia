@@ -278,7 +278,7 @@ async function request(options={}){
 function showError(e){notice.textContent=e.message||'Error de conexión.';notice.classList.add('error');}
 async function load(){
  send.disabled=true;
- try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic);}if((data.messages||[]).length)void learn();}catch(e){showError(e);}finally{send.disabled=false;}
+ try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic);}/* Paid learning is owner-controlled and scheduled on the server. */}catch(e){showError(e);}finally{send.disabled=false;}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const text=message.value.trim();if(!text||pending||send.disabled)return;
@@ -292,7 +292,7 @@ form.addEventListener('submit',async e=>{
    if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;bubble.textContent=draft;thread.scrollTop=thread.scrollHeight;stage='Redactando respuesta';}
   });
   if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
-  notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();
+  notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';/* No implicit paid maintenance from the UI. */
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=text;showError(e);}
  finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;if(!researchDialog.open)message.focus();}
 });

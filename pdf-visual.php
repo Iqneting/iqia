@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/response-engine.php';
 function iqia_pdf_visual_spec(string $m): array {
     $real=(bool)preg_match('/\b(?:fotos|fotograf[ií]as|im[aá]genes)\s+(?:reales|documentales|de internet|originales)\b/iu',$m);
     $image=!$real&&(bool)preg_match('/\b(?:im[aá]genes?|ilustrad[oa]s?|ilustraciones?|fotograf[ií]as?|fotos?)\b/iu',$m)&&!preg_match('/\b(?:sin|no incluyas) (?:im[aá]genes|fotos|ilustraciones)\b/iu',$m);
@@ -50,12 +51,16 @@ function iqia_pdf_jpeg(string $b64): array {
 function iqia_pdf_image_generate(string $key,string $title): string {
     $prompt='Crea una ilustración editorial conceptual de alta calidad para un documento profesional sobre este tema: '.$title.'. Fotografía conceptual o composición editorial limpia, sin texto, marcas ni logos. No retrates personas identificables ni simules una fotografía documental de una empresa o dirección real.';
     $payload=['model'=>'gpt-image-2','prompt'=>$prompt,'n'=>1,'size'=>'1536x1024','quality'=>'medium','output_format'=>'jpeg','output_compression'=>75];
+    $ticket=iqia_budget_begin($key,'image','gpt-image-2');
+    try{
     $ch=curl_init('https://api.openai.com/v1/images/generations');
     curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>125,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode($payload,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]);
     $raw=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$errno=curl_errno($ch);curl_close($ch);
     if($raw===false)throw new RuntimeException('response_transport_'.$errno);
-    if($http<200||$http>=300)throw new RuntimeException('response_http_'.$http);
-    $r=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$b64=$r['data'][0]['b64_json']??null;if(!is_string($b64))throw new RuntimeException('pdf_image_invalid');iqia_pdf_jpeg($b64);return $b64;
+    if($http<200||$http>=300)throw new RuntimeException('response_http_'.$http.':'.iqia_response_error_code((string)$raw));
+    $r=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$b64=$r['data'][0]['b64_json']??null;if(!is_string($b64))throw new RuntimeException('pdf_image_invalid');iqia_pdf_jpeg($b64);
+    }catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}
+    iqia_budget_finish($ticket,$r);return $b64;
 }
 function iqia_pdf_image_draw(float $h,float $x,float $y,float $w,float $boxh,array $img): string {
     $scale=min($w/$img['w'],$boxh/$img['h']);$iw=$img['w']*$scale;$ih=$img['h']*$scale;

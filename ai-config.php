@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/budget.php';
 function iqia_ai_path(int $company): string {
     if($company<1)throw new RuntimeException('invalid_company');
     return dirname(__DIR__).'/iqia-ai-company-'.$company.'.json';
@@ -11,6 +12,7 @@ function iqia_ai_config(int $company): array {
     if($raw===false)throw new RuntimeException('private_config_unreadable');
     $config=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
     if(!is_array($config))throw new RuntimeException('private_config_invalid');
+    if(is_string($config['openai_api_key']??null)&&$config['openai_api_key']!=='')iqia_budget_scope($company,$config['openai_api_key']);
     return $config;
 }
 function iqia_ai_save(int $company,string $key): void {

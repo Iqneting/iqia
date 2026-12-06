@@ -13,7 +13,7 @@ try{
         if(microtime(true)-$started>90)break;
         try{
             $cid=(int)$row['company_id'];$uid=(int)$row['user_id'];$config=iqia_ai_config($cid);$key=$config['openai_api_key']??'';
-            if(!is_string($key)||$key==='')continue;
+            if(!is_string($key)||$key===''||!iqia_budget_learning($cid))continue;
             iqia_learning_process($db,$cid,$uid,$key,$config['openai_model']??'gpt-6.2-astra',1);
         }catch(Throwable $e){$failed++;error_log('IQIA cron learning failure: '.get_class($e).' / '.$e->getCode());}
     }
