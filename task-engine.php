@@ -22,12 +22,12 @@ function iqia_tasks_schema(PDO $db): void {
         FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
-function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true): int {
+function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true,string $privateContext=''): int {
     $objective=trim($objective);
     if($objective===''||strlen($objective)>16000||!preg_match('/^[a-f0-9]{32}$/D',$requestKey))throw new DomainException('Solicitud inválida.');
     $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);
     if($existing=$q->fetchColumn())return (int)$existing;
-    $context=['adaptive_execution'=>$adaptive];
+    $context=['adaptive_execution'=>$adaptive];if($privateContext!=='')$context['private_documents']=$privateContext;
     try{$context['learned']=iqia_learning_relevant($db,$cid,$uid,$objective);}catch(Throwable $e){}
     try{$context['explicit']=iqia_memory_context($db,$cid,$uid,$objective);}catch(Throwable $e){}
     if($recent)$context['recent']=iqia_context_rows(array_reverse($recent),12000,12);
