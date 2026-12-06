@@ -82,6 +82,8 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 $e=json_decode($j['evidence_json']??'{}',true,512,JSON_THROW_ON_ERROR);
                 if(!isset($e['plan'])){
                     $e['plan']=iqia_pdf_plan($key,$payload,$spec,$e,$provider);
+                    // Confirm that the layout fits before marking design complete. Failed plans remain retryable.
+                    iqia_pdf_render($e['plan'],$e['sources']??[],(bool)$spec['landscape']);
                     $q=$db->prepare("UPDATE iqia_pdf_jobs SET evidence_json=?,status='queued',attempts=0 WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");
                     $q->execute([json_encode($e,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);
                     return iqia_pdf_job_get($db,$cid,$uid,$id);

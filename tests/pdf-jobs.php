@@ -20,7 +20,7 @@ $j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new RuntimeException('re
 ok($j['status']==='failed'&&$j['stage']==='design','transport error preserves completed research');
 ok(iqia_pdf_job_retry($db,1,11,$id),'explicit retry');
 $card=['heading'=>'Costos','body'=>'Estimación de ingredientes en México.'];$page=['heading'=>'Tacos de canasta','summary'=>'Análisis de operación','cards'=>[$card,$card],'takeaway'=>'Comprueba costos locales.','references'=>[1]];
-$j=iqia_pdf_job_step($db,1,11,$id,'fixture',function($k,$p)use($fixture,$page){ok(!isset($p['tools'])&&str_contains(json_encode($p['input'],JSON_UNESCAPED_SLASHES),'example.org/evidence'),'resume design without researching again');return $fixture(json_encode(['title'=>'Tacos de México','pages'=>[$page]],JSON_UNESCAPED_UNICODE));});
+$j=iqia_pdf_job_step($db,1,11,$id,'fixture',function($k,$p)use($fixture,$page){$catalog=null;foreach($p['input'] as $m){$marker="\nFuentes numeradas: ";$pos=strpos($m['content']??'',$marker);if($pos!==false)$catalog=json_decode(substr($m['content'],$pos+strlen($marker)),true,512,JSON_THROW_ON_ERROR);}ok(!isset($p['tools'])&&($catalog[0]['url']??null)==='https://example.org/evidence','resume design without researching again');return $fixture(json_encode(['title'=>'Tacos de México','pages'=>[$page]],JSON_UNESCAPED_UNICODE));});
 ok($j['status']==='queued'&&$j['phase']==='render'&&!isset($j['artifact']),'validated design checkpoint before render');
 $j=iqia_pdf_job_step($db,1,11,$id,'fixture',fn()=>throw new RuntimeException('render must not call provider'));
 ok($j['status']==='completed'&&isset($j['artifact']),'artifact committed without another AI call');
