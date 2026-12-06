@@ -1,6 +1,6 @@
 {
-  "version": "0.3.26",
-  "release": "straipy-adaptive-research",
+  "version": "0.3.27",
+  "release": "straipy-background-worker",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -79,7 +79,12 @@
     "bounded-autonomous-research",
     "shared-adaptive-task-executor",
     "public-private-tool-context-isolation",
-    "task-interruption-safe-pause"
+    "task-interruption-safe-pause",
+    "detached-server-job-drain",
+    "shared-cron-and-http-worker",
+    "worker-heartbeat-ui",
+    "visibility-resume",
+    "in-app-completion-status"
   ],
   "date": "2026-12-06"
 }

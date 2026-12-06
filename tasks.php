@@ -10,7 +10,7 @@ header('Content-Type: text/html; charset=UTF-8');
 <h2 style="font-size:18px">Mis tareas</h2><div id="list"></div></main>
 <script>
 const $=id=>document.getElementById(id),csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG)?>;
-let current=0,task=null,working=false,polling=false,creating=false,requestKey=null,requestText='';
+let current=0,task=null,working=false,polling=false,creating=false,requestKey=null,requestText='',lastKick=0;
 const labels={queued:'Pendiente',running:'En ejecución',completed:'Completada',failed:'Requiere reintento',cancelled:'Cancelada'},stages=['plan','execute','review'],titles=['Planificación','Ejecución','Revisión'];
 async function api(action=null,body={},id=0){
  const r=await fetch('tasks-api.php'+(!action&&id?'?id='+id:''),{cache:'no-store',credentials:'same-origin',...(action?{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action,...body})}:{})});
@@ -27,8 +27,9 @@ async function select(id){current=id;history.replaceState(null,'','tasks.php?id=
 async function poll(){
  if(polling||!current)return;polling=true;const id=current;
  try{const d=await api(null,{},id);if(current!==id)return;show(d.task);
- if(['queued','running'].includes(d.task.status)&&!working&&!document.hidden){
-    working=true;api('step',{id}).catch(e=>{$('status').textContent=e.message;}).finally(()=>{working=false;});
+ const bg=d.background||{},age=Number(d.task.age_seconds||0);
+ if(!bg.cron_recent&&((d.task.status==='queued'&&(!bg.detach_supported||age>=12))||(d.task.status==='running'&&age>=150))&&!working&&!document.hidden&&Date.now()-lastKick>=10000){
+    working=true;lastKick=Date.now();api('kick',{id}).catch(e=>{$('status').textContent=e.message;}).finally(()=>{working=false;});
  }
  }catch(e){$('status').textContent=e.message;}finally{polling=false;}
 }
@@ -37,5 +38,7 @@ $('cancel').onclick=async()=>{if(!current)return;try{await api('cancel',{id:curr
 $('retry').onclick=async()=>{try{await api('retry',{id:current});await poll();}catch(e){$('status').textContent=e.message;}};
 $('document').onclick=()=>{if(task?.result){sessionStorage.setItem('iqia-document-draft',task.result);location.href='documents.php';}};
 (async()=>{try{const rows=await refreshList();const id=Number(new URLSearchParams(location.search).get('id'))||Number(rows.find(t=>['queued','running'].includes(t.status))?.id)||0;if(id)await select(id);}catch(e){$('status').textContent=e.message;}})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();void refreshList().catch(()=>{});}});
+window.addEventListener('online',()=>{void poll();});
 setInterval(()=>{if(!document.hidden)void poll();},3000);setInterval(()=>{if(!document.hidden)void refreshList().catch(()=>{});},15000);
 </script></body></html>

@@ -86,3 +86,14 @@ ok($count===1&&!empty($v['busy']),'background drain avoids competing worker');
 $count=0;iqia_background_drain(function()use(&$count){$count++;return ['status'=>'queued'];},3);
 ok($count===3,'background work budget bounded');
 $bg=iqia_background_health($db);ok(is_bool($bg['cron_recent'])&&is_bool($bg['detach_supported']),'worker status explicit even without installed cron');
+
+$j=iqia_pdf_job_create($db,1,11,101,$msg4,str_repeat('9',32),$p4,$spec4,true);
+$called=0;$j=iqia_background_drain(function()use($db,$j,$fixture,&$called){
+ return iqia_pdf_job_step($db,1,11,$j['id'],'fixture',function($key,$payload)use($fixture,&$called){
+  $called++;
+  if(isset($payload['tools']))return $fixture('Evidencia independiente',[['type'=>'url_citation','url'=>'https://example.org/worker','title'=>'Worker']]);
+  if(($payload['text']['format']['name']??'')==='research_assessment')return $fixture(json_encode(['decision'=>'finish','next_subject'=>'','limitations'=>'']));
+  return $fixture('Trabajo terminado sin navegador.');
+ });
+});
+ok($j['status']==='completed'&&$called===3&&str_contains($j['result_text'],'sin navegador'),'full durable job completes via one server drain');

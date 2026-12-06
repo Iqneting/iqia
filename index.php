@@ -184,7 +184,7 @@ function addPdfCard(el,artifact){
 const pdfWatchers=new Map();
 async function pdfCall(id,action=null){
  const r=await fetch('pdf-jobs-api.php?id='+id,{method:action?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},...(action?{body:JSON.stringify({action}),keepalive:true}:{})});
- const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'No se pudo consultar el PDF');return d.job;
+ const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'No se pudo consultar el PDF');if(d.background)d.job.background=d.background;return d.job;
 }
 function pdfWorkflow(j){
  const phase=j.phase||j.stage,text=j.output==='text',steps=[{key:'request',name:'Solicitud registrada',note:'Objetivo guardado en tu conversación.'}];
@@ -197,12 +197,13 @@ function pdfWorkflow(j){
 function watchPdf(el,job,animate=true){
  const id=Number(job.id);if(!Number.isSafeInteger(id)||id<1)return;
  if(pdfWatchers.has(id)){pdfWatchers.get(id).el=el;return;}
- const w={el,job,active:false,stopped:false,timer:null,errors:0,lastView:''};pdfWatchers.set(id,w);
+ const w={el,job,active:false,stopped:false,timer:null,errors:0,lastView:'',polling:false,lastKick:0,wake:null,wasPending:job.status!=='completed'};pdfWatchers.set(id,w);
  function display(){
   const j=w.job,b=w.el;
-  if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);return;}
-  if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);return;}
-  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0]);
+  function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?'✓ Investigación terminada y guardada.':'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
+  if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
+  if(j.artifact){b.replaceChildren();addPdfCard(b,j.artifact);completed();return;}
+  const signature=JSON.stringify([j.phase,j.stage,j.status,j.error,j.attempts,j.pages_requested,j.sources_count,j.batches_done,j.retry_wait>0,w.errors>0,j.background?.cron_recent,j.background?.detach_supported]);
   if(signature===w.lastView)return;w.lastView=signature;
   const steps=pdfWorkflow(j),done=steps.filter(s=>s.state==='done').length,card=workNode('div','work-card');
   card.setAttribute('aria-label',j.output==='text'?'Avance de investigación':'Avance del documento PDF');
@@ -218,6 +219,7 @@ function watchPdf(el,job,animate=true){
   }
   const footer=workNode('div','work-footer');footer.append(workNode('strong','',done+' de '+steps.length+' etapas completadas'),workNode('span','','Avance guardado'));
   card.append(track,list,footer);
+  if(j.status!=='failed')card.append(workNode('div','work-meta',j.background?.cron_recent?'Trabajador del servidor activo · puedes cambiar de pantalla.':j.background?.detach_supported?'Ejecución separada disponible · avance guardado.':'Avance guardado · ejecución independiente aún no confirmada.'));
   if(j.status==='queued'&&j.error)card.append(workNode('div','work-warning',j.error));
   if(w.errors)card.append(workNode('div','work-warning','Conexión interrumpida. Consultando el último avance guardado…'));
   if(j.status==='failed'){
@@ -228,19 +230,22 @@ function watchPdf(el,job,animate=true){
   b.replaceChildren(card);
  }
  async function tick(){
-  if(w.stopped)return;
+  if(w.stopped||w.polling)return;clearTimeout(w.timer);w.polling=true;
   try{
    const next=await pdfCall(id);w.job=next;w.errors=0;display();
-   if(!w.stopped&&!w.active&&!next.retry_wait&&(next.status==='queued'||next.status==='running')){
-    w.active=true;
-    // GET is authoritative. A long POST may return after a more recent GET; never regress the card.
-    void pdfCall(id,'step').catch(()=>{if(!w.stopped){w.errors++;display();}}).finally(()=>{w.active=false;});
+   const bg=next.background||{},age=Number(next.age_seconds||0);
+   const recover=!bg.cron_recent&&((next.status==='queued'&&(!bg.detach_supported||age>=12))||(next.status==='running'&&age>=150));
+   if(!document.hidden&&!w.stopped&&!w.active&&!next.retry_wait&&recover&&Date.now()-w.lastKick>=10000){
+    w.active=true;w.lastKick=Date.now();
+    void pdfCall(id,'kick').catch(()=>{if(!w.stopped){w.errors++;display();}}).finally(()=>{w.active=false;});
    }
-  }catch(e){w.errors++;display();}
-  if(!w.stopped)w.timer=setTimeout(tick,w.errors?Math.min(20000,3000*w.errors):2000);
+  }catch(e){w.errors++;display();}finally{w.polling=false;}
+  if(!w.stopped)w.timer=setTimeout(tick,document.hidden?15000:w.errors?Math.min(20000,3000*w.errors):2000);
  }
- display();if(!w.stopped)void tick();
+ w.wake=()=>{if(!w.stopped)void tick();};display();if(!w.stopped)void tick();
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const w of pdfWatchers.values())w.wake?.();});
+window.addEventListener('online',()=>{for(const w of pdfWatchers.values())w.wake?.();});
 function addDocumentButton(el,content){
  const btn=document.createElement('button');btn.type='button';btn.className='doc-action';btn.textContent='Editar como documento';btn.addEventListener('click',()=>{sessionStorage.setItem('iqia-document-draft',content);location.href='documents.php';});el.append(document.createElement('br'),btn);
 }
@@ -276,7 +281,7 @@ form.addEventListener('submit',async e=>{
    if(d.type==='stage'){stage=d.text;thinkingTime.textContent=stage;if(d.text.includes('recuperando el borrador')&&bubble){bubble.textContent='Recuperando el borrador…';draft='';}}
    if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;bubble.textContent=draft;thread.scrollTop=thread.scrollHeight;stage='Redactando respuesta';}
   });
-  if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job)watchPdf(bubble,data.pdf_job);else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
+  if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
   notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';if(data.learning_pending)void learn();
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=text;showError(e);}
  finally{clearInterval(timer);thinking.hidden=true;pending=false;send.disabled=false;message.readOnly=false;if(!researchDialog.open)message.focus();}
