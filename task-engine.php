@@ -22,12 +22,12 @@ function iqia_tasks_schema(PDO $db): void {
         FOREIGN KEY(company_id,user_id) REFERENCES iqia_users(company_id,id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
-function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true): int {
+function iqia_task_create(PDO $db,int $cid,int $uid,string $objective,string $requestKey,array $recent=[],bool $adaptive=true,string $privateContext='',array $attachmentReread=[]): int {
     $objective=trim($objective);
     if($objective===''||strlen($objective)>16000||!preg_match('/^[a-f0-9]{32}$/D',$requestKey))throw new DomainException('Solicitud inválida.');
     $q=$db->prepare('SELECT id FROM iqia_tasks WHERE company_id=? AND user_id=? AND request_key=?');$q->execute([$cid,$uid,$requestKey]);
     if($existing=$q->fetchColumn())return (int)$existing;
-    $context=['adaptive_execution'=>$adaptive];
+    $context=['adaptive_execution'=>$adaptive];if($privateContext!=='')$context['private_documents']=$privateContext;if($attachmentReread)$context['attachment_reread_ids']=$attachmentReread;
     try{$context['learned']=iqia_learning_relevant($db,$cid,$uid,$objective);}catch(Throwable $e){}
     try{$context['explicit']=iqia_memory_context($db,$cid,$uid,$objective);}catch(Throwable $e){}
     if($recent)$context['recent']=iqia_context_rows(array_reverse($recent),12000,12);
@@ -120,6 +120,7 @@ function iqia_task_step(PDO $db,int $cid,int $uid,int $id,string $key,string $mo
             if($adaptive&&$stage==='execute')$payload['instructions'].=' Usa la evidencia pública guardada. No repitas búsquedas. Si faltan datos, explica la limitación; no inventes resultados ni afirmes haber consultado fuentes ausentes.';
             if($adaptive&&$stage==='review')$payload['instructions'].=' Contrasta el borrador contra la evidencia guardada. No atribuyas verificación a datos ausentes.';
 
+            if($stage==='execute'&&!empty($context['attachment_reread_ids'])){require_once __DIR__.'/attachments.php';$payload['input']=[['role'=>'user','content'=>$payload['input']]];$payload=iqia_attachment_hydrate($db,$cid,$uid,$payload,$context['attachment_reread_ids']);}
             $r=$provider?$provider($key,$payload,$stage):iqia_response_call($key,$payload,null,100);
             $text=iqia_result_text($r);
             if(($r['status']??'')!=='completed'||$text==='')throw new RuntimeException('task_incomplete');

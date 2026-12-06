@@ -32,6 +32,7 @@ function iqia_response_diagnostic(Throwable $e): string {
         return 'HTTP '.$http.$code.' — '.$hint;
     }
     if(preg_match('/^response_transport_([0-9]{1,3})$/D',$m,$p))return 'Fallo de transporte cURL '.$p[1].'.';
+    if($m==='attachment_analysis_unavailable')return 'No se pudo extraer el contenido del archivo. Se conserva el original; puedes reintentar sin cargarlo otra vez.';
     if($m==='semantic_plan_unavailable')return 'No se pudo interpretar la solicitud con seguridad; no se ejecutó ninguna herramienta.';
     if($m==='response_incomplete_transport')return 'Respuesta del proveedor incompleta o inesperada.';
     if($m==='decision_comparison_not_completed')return 'No se completó la comparación de decisiones.';

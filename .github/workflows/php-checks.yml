@@ -88,6 +88,15 @@ jobs:
           IQIA_TEST_PASSWORD: iqia_test
         run: php tests/pdf-jobs.php
 
+      - name: Private document validation and tenant isolation
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+        run: |
+          php -r "exit(extension_loaded('zip') ? 0 : 1);" || (sudo apt-get update && sudo apt-get install -y php-zip)
+          php tests/attachments.php
+
       - name: Browser-to-worker acceptance test
         env:
           IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4

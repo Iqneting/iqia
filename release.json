@@ -1,6 +1,6 @@
 {
-  "version": "0.3.31",
-  "release": "straipy-semantic-authority",
+  "version": "0.3.32",
+  "release": "straipy-private-document-context",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -108,7 +108,12 @@
     "pdf-yellow-highlight",
     "batched-automatic-learning",
     "optional-local-call-limits",
-    "configurable-utility-model"
+    "configurable-utility-model",
+    "private-attachments",
+    "native-multimodal-analysis",
+    "semantic-document-recall",
+    "cached-document-extraction",
+    "attachment-history"
   ],
   "date": "2026-12-06"
 }
