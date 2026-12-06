@@ -70,7 +70,7 @@ function iqia_learning_run(PDO $db,int $cid,int $uid,string $key,string $model,?
     $q=$db->prepare("SELECT m.id,m.content FROM iqia_messages m
       JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id
       WHERE m.company_id=? AND c.user_id=? AND m.role='user' AND m.id>?
-      ORDER BY m.id ASC LIMIT 6");
+      ORDER BY m.id ASC LIMIT 24");
     $q->execute([$cid,$uid,$cursor]);$rows=$q->fetchAll();if(!$rows)return 0;
     $sources=[];$safe=[];$last=$cursor;
     foreach($rows as $row){
@@ -81,7 +81,7 @@ function iqia_learning_run(PDO $db,int $cid,int $uid,string $key,string $model,?
     $recent=iqia_learning_context($db,$cid,$uid);
     $relevant=iqia_learning_relevant($db,$cid,$uid,implode("\n",array_column($safe,'content')),60);
     $known=array_values(array_column(array_merge($recent,$relevant),null,'fact_key'));
-    $known=iqia_context_rows($known,40000,100);
+    $known=iqia_context_rows($known,24000,70);
     $facts=$safe?($extractor??'iqia_learning_extract')($key,$model,$safe,$known):[];
     if(!is_array($facts))throw new RuntimeException('learning_invalid');
     // Stable ordering ensures that later corrections and retractions win.

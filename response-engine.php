@@ -32,6 +32,7 @@ function iqia_response_diagnostic(Throwable $e): string {
         return 'HTTP '.$http.$code.' — '.$hint;
     }
     if(preg_match('/^response_transport_([0-9]{1,3})$/D',$m,$p))return 'Fallo de transporte cURL '.$p[1].'.';
+    if($m==='semantic_plan_unavailable')return 'No se pudo interpretar la solicitud con seguridad; no se ejecutó ninguna herramienta.';
     if($m==='response_incomplete_transport')return 'Respuesta del proveedor incompleta o inesperada.';
     if($m==='decision_comparison_not_completed')return 'No se completó la comparación de decisiones.';
     return 'Excepción interna; requiere revisión del registro del servidor.';
@@ -50,6 +51,13 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
     $purpose=$payload['text']['format']['name']??(!empty($payload['tools'])?'web_research':'response');
     // Existing research rounds use 2–3 searches; bound any other built-in tool route too.
     if(!empty($payload['tools']))$payload['max_tool_calls']=min(3,max(1,(int)($payload['max_tool_calls']??3)));
+    // Specialization is configurable; never invent or assume access to a cheaper model.
+    $cid=$GLOBALS['iqia_budget_scopes'][hash('sha256',$key)]??0;
+    if($cid>0&&in_array($purpose,['research_intent','learning_facts','research_assessment'],true)){
+        $cfg=iqia_ai_config($cid);$light=$cfg['openai_utility_model']??'';
+        if(is_string($light)&&$light!=='')$payload['model']=$light;
+        $payload['reasoning']=['effort'=>'low'];
+    }
     $ticket=iqia_budget_begin($key,$purpose,(string)($payload['model']??'unknown'));
     try{$r=iqia_response_transport($key,$payload,$emit,$timeout);}
     catch(Throwable $e){iqia_budget_finish($ticket,null,$e);throw $e;}

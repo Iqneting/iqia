@@ -82,7 +82,7 @@ ensure(iqia_task_get($db,1,11,$missing)['status']==='failed','missing config bec
 ensure(iqia_task_retry($db,1,11,$missing),'configuration failure retains retry path');
 
 require_once __DIR__.'/../budget.php';
-ensure(!iqia_budget_policy($db,1)['auto_learning'],'paid learning off by default');
+ensure(iqia_budget_policy($db,1)['auto_learning']&&!(int)iqia_budget_policy($db,1)['daily_calls'],'learning remains enabled and no mandatory local cap');
 iqia_budget_save($db,1,10,10,false);
 for($i=0;$i<10;$i++){
     $ticket=iqia_budget_reserve($i%2?$db:$db2,1,'fixture','fixture');

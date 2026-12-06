@@ -43,7 +43,7 @@ try{
         $q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute(['iqia_maintenance_v2']);
         if((int)$q->fetchColumn()===1){
         $maintenanceLock='iqia_maintenance_v2';
-        $q=$db->query("SELECT c.company_id,c.user_id,MIN(m.id) oldest FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.role='user' AND m.id>COALESCE(p.last_message_id,0) GROUP BY c.company_id,c.user_id ORDER BY oldest LIMIT 10");
+        $q=$db->query("SELECT c.company_id,c.user_id,MIN(m.id) oldest FROM iqia_messages m JOIN iqia_conversations c ON c.company_id=m.company_id AND c.id=m.conversation_id LEFT JOIN iqia_learning_progress p ON p.company_id=c.company_id AND p.user_id=c.user_id WHERE m.role='user' AND m.id>COALESCE(p.last_message_id,0) GROUP BY c.company_id,c.user_id HAVING COUNT(*)>=12 OR MIN(m.created_at)<=DATE_SUB(NOW(),INTERVAL 30 MINUTE) ORDER BY oldest LIMIT 10");
         foreach($q->fetchAll() as $t){
             if(microtime(true)-$start>=85)break;
             try{$cid=(int)$t['company_id'];$config=iqia_ai_config($cid);if(empty($config['openai_api_key'])||!iqia_budget_learning($cid))continue;

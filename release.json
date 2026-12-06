@@ -100,13 +100,15 @@
     "owner-managed-call-limits",
     "provider-quota-circuit",
     "manual-paid-evaluation",
-    "opt-in-paid-learning",
     "semantic-artifact-parameters",
     "semantic-task-and-memory-authorization",
     "semantic-interaction",
     "no-keyword-execution-fallback",
     "reuse-existing-research",
-    "pdf-yellow-highlight"
+    "pdf-yellow-highlight",
+    "batched-automatic-learning",
+    "optional-local-call-limits",
+    "configurable-utility-model"
   ],
   "date": "2026-12-06"
 }

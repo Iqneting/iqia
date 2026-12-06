@@ -9,12 +9,12 @@ function iqia_budget_purpose(string $purpose): void {
     $GLOBALS['iqia_budget_purpose']=$purpose;
 }
 function iqia_budget_schema(PDO $db): void {
-    $db->exec("CREATE TABLE IF NOT EXISTS iqia_budget_policy(company_id BIGINT UNSIGNED PRIMARY KEY,daily_calls INT UNSIGNED NOT NULL DEFAULT 40,monthly_calls INT UNSIGNED NOT NULL DEFAULT 400,auto_learning TINYINT NOT NULL DEFAULT 0,quota_paused TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    $db->exec("CREATE TABLE IF NOT EXISTS iqia_budget_policy(company_id BIGINT UNSIGNED PRIMARY KEY,daily_calls INT UNSIGNED NOT NULL DEFAULT 0,monthly_calls INT UNSIGNED NOT NULL DEFAULT 0,auto_learning TINYINT NOT NULL DEFAULT 1,quota_paused TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB");
     $db->exec("CREATE TABLE IF NOT EXISTS iqia_budget_ledger(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,company_id BIGINT UNSIGNED NOT NULL,purpose VARCHAR(40) NOT NULL,model VARCHAR(100) NOT NULL,created_at DATETIME NOT NULL,finished_at DATETIME NULL,outcome VARCHAR(30) NOT NULL DEFAULT 'pending',input_tokens BIGINT UNSIGNED NULL,output_tokens BIGINT UNSIGNED NULL,web_calls INT UNSIGNED NULL,KEY ix_company_date(company_id,created_at)) ENGINE=InnoDB");
 }
 function iqia_budget_policy(PDO $db,int $cid): array {
     iqia_budget_schema($db);
-    $q=$db->prepare('SELECT * FROM iqia_budget_policy WHERE company_id=?');$q->execute([$cid]);return $q->fetch()?:['daily_calls'=>40,'monthly_calls'=>400,'auto_learning'=>0,'quota_paused'=>0];
+    $q=$db->prepare('SELECT * FROM iqia_budget_policy WHERE company_id=?');$q->execute([$cid]);return $q->fetch()?:['daily_calls'=>0,'monthly_calls'=>0,'auto_learning'=>1,'quota_paused'=>0];
 }
 function iqia_budget_counts(PDO $db,int $cid): array {
     $q=$db->prepare("SELECT COUNT(*) monthly_calls,COALESCE(SUM(created_at>=UTC_DATE()),0) daily_calls,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens,COALESCE(SUM(web_calls),0) web_calls,COALESCE(SUM(outcome='pending' OR outcome='unknown'),0) unknown_calls FROM iqia_budget_ledger WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_DATE(),'%Y-%m-01')");
@@ -29,7 +29,7 @@ function iqia_budget_unlock(PDO $db,string $lock): void {
 function iqia_budget_check(PDO $db,int $cid): void {
     $p=iqia_budget_policy($db,$cid);$c=iqia_budget_counts($db,$cid);
     if((int)$p['quota_paused'])throw new RuntimeException('budget_quota_paused');
-    if((int)$c['daily_calls']>=(int)$p['daily_calls']||(int)$c['monthly_calls']>=(int)$p['monthly_calls'])throw new RuntimeException('budget_limit');
+    if(((int)$p['daily_calls']>0&&(int)$c['daily_calls']>=(int)$p['daily_calls'])||((int)$p['monthly_calls']>0&&(int)$c['monthly_calls']>=(int)$p['monthly_calls']))throw new RuntimeException('budget_limit');
 }
 function iqia_budget_breakdown(PDO $db,int $cid): array {
     $q=$db->prepare("SELECT purpose,model,COUNT(*) calls,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens FROM iqia_budget_ledger WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_DATE(),'%Y-%m-01') GROUP BY purpose,model ORDER BY calls DESC,purpose");
@@ -65,7 +65,7 @@ function iqia_budget_finish(array $ticket,?array $response=null,?Throwable $erro
     }catch(Throwable $e){error_log('Straipy budget ledger finalization failed');/* Reservation stays counted even if telemetry is lost. */}
 }
 function iqia_budget_save(PDO $db,int $cid,int $daily,int $monthly,bool $learning,bool $resume=false): void {
-    if($daily<10||$daily>200||$monthly<$daily||$monthly>5000)throw new DomainException('Límite inválido: 10–200 llamadas diarias y hasta 5,000 mensuales.');
+    if($daily<0||$daily>200||$monthly<0||($monthly>0&&$monthly<$daily)||$monthly>5000)throw new DomainException('Límite inválido: 0 significa sin límite local; máximo 200 diarias y 5,000 mensuales.');
     iqia_budget_schema($db);$lock=iqia_budget_lock($db,$cid);
     try{
         $q=$db->prepare('INSERT INTO iqia_budget_policy(company_id,daily_calls,monthly_calls,auto_learning,quota_paused) VALUES (?,?,?,?,0) ON DUPLICATE KEY UPDATE daily_calls=VALUES(daily_calls),monthly_calls=VALUES(monthly_calls),auto_learning=VALUES(auto_learning),quota_paused=IF(?=1,0,quota_paused)');

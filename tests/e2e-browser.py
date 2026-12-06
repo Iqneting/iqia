@@ -110,12 +110,12 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             check(job["status"]=="completed" and job["sources_count"]==1,"same result and citation restored after reload")
             check(not errors,"reopened UI without JS error")
             check(counts["search"]==2,"reload does not duplicate search")
-            # Maintenance must not spend when learning is not opted in.
+            # Fresh small batches wait instead of paying for each turn.
             before=counts.copy()
             m=subprocess.run(["php",str(site/"scheduler.php"),"--maintenance-only"],capture_output=True,text=True,timeout=30)
-            check(m.returncode==0 and counts==before,"idle maintenance spends nothing")
+            check(m.returncode==0 and counts==before,"fresh small learning batch does not spend")
             page.goto(url+"/settings.php")
-            check("5 / 40" in page.locator("main").inner_text(),"ledger counts route, failed attempt, search, assessment, synthesis")
+            check("5 / sin tope" in page.locator("main").inner_text(),"ledger counts route, failed attempt, search, assessment, synthesis")
             quota=True
             page.goto(url+"/")
             page.locator("#message").fill("Investiga un segundo mercado público.")
