@@ -3,28 +3,12 @@ declare(strict_types=1);
 require_once __DIR__.'/response-engine.php';
 require_once __DIR__.'/orchestrator.php';
 require_once __DIR__.'/pdf-visual.php';
-function iqia_pdf_intent(string $m): ?array {
-    $m=trim($m);
-    if(!preg_match('/\bpdf\b/iu',$m)||preg_match('/^[¿¡\s]*(?:qu[eé] es|c[oó]mo (?:crear|hacer|convertir)|explica|dame (?:el )?c[oó]digo|escribe (?:un )?script)\b/iu',$m))return null;
-    if(preg_match('/\b(?:no (?:generes|crees|hagas|quiero) (?:un )?pdf|sin pdf|solo (?:el )?c[oó]digo)\b/iu',$m))return null;
-    if(!preg_match('/\b(?:haz(?:me|lo|la)?|crea(?:me|lo)?|genera(?:me|lo)?|prepara(?:me|lo)?|elabora|d[aá](?:me|melo|mela)|entrega(?:me|lo)?|quiero|necesito|convierte|exporta|descarga|redacta|en formato|en pdf|presentaci[oó]n|documento)\b/iu',$m))return null;
-    $n=3;
-    if(preg_match('/\b(\d{1,3}|una|un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\s+(?:p[aá]ginas?|hojas?|diapositivas?)\b/iu',$m,$p)){
-        $nums=['una'=>1,'un'=>1,'uno'=>1,'dos'=>2,'tres'=>3,'cuatro'=>4,'cinco'=>5,'seis'=>6,'siete'=>7,'ocho'=>8,'nueve'=>9,'diez'=>10,'once'=>11,'doce'=>12];
-        $n=is_numeric($p[1])?(int)$p[1]:($nums[strtolower($p[1])]??3);
-    }
-    if($n<1||$n>12)throw new DomainException('Por ahora puedo generar PDF de 1 a 12 páginas por archivo.');
-    return iqia_pdf_visual_spec($m)+['pages'=>$n,'landscape'=>(bool)preg_match('/\b(?:presentaci[oó]n|diapositivas?|horizontal)\b/iu',$m)&&!preg_match('/\b(?:vertical|retrato)\b/iu',$m)];
-}
-/** The semantic plan decides whether to invoke the tool; regex only parses layout or serves as degraded fallback. */
 function iqia_pdf_resolve(string $message,array $plan): ?array {
-    if(empty($plan['semantic']))return iqia_pdf_intent($message);
-    if(($plan['artifact']??'none')!=='pdf'||!empty($plan['clarify']))return null;
-    $request=trim((string)($plan['document_request']??''));
-    if($request==='')$request=$message;
-    $spec=iqia_pdf_intent('Genera PDF. '.$request)??(iqia_pdf_visual_spec($request)+['pages'=>3,'landscape'=>false]);
-    $spec['highlight']=(bool)preg_match('/(?:resalt|marcatext|subray).{0,90}(?:amarill)|(?:amarill).{0,90}(?:resalt|marcatext|subray)/iu',$request);
-    return $spec;
+    if(empty($plan['semantic'])||($plan['artifact']??'none')!=='pdf'||!empty($plan['clarify']))return null;
+    $n=$plan['pages']??3;
+    if(!is_int($n)||$n<1||$n>12)throw new DomainException('Por ahora puedo generar PDF de 1 a 12 páginas por archivo.');
+    $real=!empty($plan['real_images_requested']);
+    return ['pages'=>$n,'landscape'=>!empty($plan['landscape']),'visual'=>!empty($plan['visual'])||!empty($plan['image_requested'])||$real,'image_requested'=>!$real&&!empty($plan['image_requested']),'real_images_requested'=>$real,'highlight'=>!empty($plan['highlight'])];
 }
 function iqia_pdf_existing_evidence(string $source): array {
     $refs=[];$at=strrpos($source,"\n\nFuentes:");
@@ -186,8 +170,8 @@ function iqia_pdf_render(array $plan,array $sources,bool $landscape,?string $ima
     return $pdf."trailer\n<< /Size $size /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
 }
 function iqia_research_batch_count(string $message,int $pages=0): int {
-    if(preg_match('/\b(?:profund\p{L}*|detallad\p{L}*|exhaustiv\p{L}*|empresas|ubicaciones|competencia|rentabilidad|comparativ\p{L}*|mercado)\b/iu',$message)||$pages>=4)return 2;
-    return 1;
+    // Legacy persisted jobs only. New jobs use adaptive evidence assessment.
+    return $pages>=4?2:1;
 }
 function iqia_research_merge(array $previous,array $batch): array {
     $map=[];

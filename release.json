@@ -1,6 +1,6 @@
 {
-  "version": "0.3.30",
-  "release": "straipy-consumption-governor",
+  "version": "0.3.31",
+  "release": "straipy-semantic-authority",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -100,7 +100,13 @@
     "owner-managed-call-limits",
     "provider-quota-circuit",
     "manual-paid-evaluation",
-    "opt-in-paid-learning"
+    "opt-in-paid-learning",
+    "semantic-artifact-parameters",
+    "semantic-task-and-memory-authorization",
+    "semantic-interaction",
+    "no-keyword-execution-fallback",
+    "reuse-existing-research",
+    "pdf-yellow-highlight"
   ],
   "date": "2026-12-06"
 }

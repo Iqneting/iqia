@@ -4,9 +4,9 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require_once __DIR__.'/../pdf-engine.php';
 function pdfCheck(bool $v,string $name):void{if(!$v)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
 $msg='Muy bien quiero que busques el internet o me investigues oficinas virtuales operadas con empleos digitales busca información realmente relevante en 2026 en Ciudad de México y hazme una presentación sumamente visual en formato pdf de tres páginas';
-$spec=iqia_pdf_intent($msg);$route=iqia_route($msg,[]);
+$spec=iqia_pdf_resolve($msg,['semantic'=>true,'artifact'=>'pdf','pages'=>3,'landscape'=>true]);$route=iqia_core_apply_plan(iqia_route('',[]),['external'=>true,'subject'=>'Oficinas virtuales en CDMX','mode'=>'research'],[]);
 pdfCheck($spec['pages']===3&&$spec['landscape']&&count($route['tools'])===1,'real reported request routes to three-page research PDF');
-pdfCheck(iqia_pdf_intent('¿Qué es un PDF?')===null&&iqia_pdf_intent('Dame el código para generar PDF')===null,'explanations do not generate artifacts');
+pdfCheck(iqia_pdf_resolve('Genera PDF',['semantic'=>true,'artifact'=>'none'])===null,'semantic non-action never creates artifact');
 $card=['heading'=>'Hallazgo principal','body'=>str_repeat('La operación de México incluye información útil y costos verificados. ',4)];
 $page=['heading'=>'Operación digital en México','summary'=>'Comparación de alternativas con evidencia y alcance confirmado.','cards'=>[$card,$card],'takeaway'=>'Validar los requisitos antes de contratar.','references'=>[1]];
 $plan=['title'=>'Oficinas digitales en México','pages'=>[$page,$page,$page]];

@@ -1,11 +1,6 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/response-engine.php';
-function iqia_pdf_visual_spec(string $m): array {
-    $real=(bool)preg_match('/\b(?:fotos|fotograf[ií]as|im[aá]genes)\s+(?:reales|documentales|de internet|originales)\b/iu',$m);
-    $image=!$real&&(bool)preg_match('/\b(?:im[aá]genes?|ilustrad[oa]s?|ilustraciones?|fotograf[ií]as?|fotos?)\b/iu',$m)&&!preg_match('/\b(?:sin|no incluyas) (?:im[aá]genes|fotos|ilustraciones)\b/iu',$m);
-    return ['visual'=>(bool)preg_match('/\b(?:visual|premium|presentaci[oó]n|infograf[ií]a|gr[aá]ficas?|gr[aá]ficos?|diseñ[oa]|ilustrad[oa])\b/iu',$m)||$image||$real,'image_requested'=>$image,'real_images_requested'=>$real];
-}
 function iqia_pdf_palette(string $name): array {
     return match($name){
         'warm'=>['0.24 0.12 0.08','0.88 0.43 0.16','0.99 0.96 0.92','0.96 0.87 0.77'],

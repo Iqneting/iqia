@@ -21,7 +21,7 @@ class Mock(BaseHTTPRequestHandler):
             self.wfile.write(b'{"error":{"code":"insufficient_quota"}}');return
         if name=="research_intent":
             counts["route"]+=1
-            body=json.dumps({"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False})
+            body=json.dumps({"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False})
         elif p.get("tools"):
             counts["search"]+=1
             if counts["search"]==1:

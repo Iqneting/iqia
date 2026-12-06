@@ -7,14 +7,7 @@ require_once __DIR__.'/../decision-engine.php';
 require_once __DIR__.'/../task-engine.php';
 function ensure(bool $ok,string $name): void {if(!$ok)throw new RuntimeException('FAIL '.$name);echo "OK $name\n";}
 $c=['openai_reasoning_effort'=>'high'];
-ensure(iqia_interaction_mode('Ya te dije que no funciona, corrígelo')==='repair','explicit frustration cue');
-ensure(iqia_interaction_mode('Me preocupa el flujo de efectivo')==='support','explicit concern cue');
-ensure(iqia_interaction_mode('Urgente: dame la conclusión')==='direct','urgency cue');
-ensure(iqia_interaction_mode('Redacta un mensaje: estoy frustrado')==='neutral','quoted draft not treated as mood');
-ensure(!iqia_initiative_mode('Responde únicamente A o B',iqia_route('Responde únicamente A o B',$c)),'strict output suppresses initiative');
-ensure(!iqia_initiative_mode('Hola',iqia_route('Hola',$c)),'greeting no unsolicited initiative');
-ensure(iqia_initiative_mode('¿Qué me recomiendas para mejorar rentabilidad?',iqia_route('¿Qué me recomiendas para mejorar rentabilidad?',$c)),'strategic initiative permitted');
-ensure(strpos(iqia_interaction_policy('Ya te dije que no funciona', ['mode'=>'reasoning']),'No culpes')!==false,'repair policy');
+ensure(strpos(iqia_interaction_policy('', ['mode'=>'reasoning','interaction'=>'repair']),'No culpes')!==false,'repair policy');
 $facts=[['category'=>'experience','state'=>'active','fact'=>'La reducción de precios empeoró el margen','source_message_id'=>10],['category'=>'experience','state'=>'active','fact'=>'La empresa contrató un contador','source_message_id'=>20],['category'=>'experience','state'=>'retracted','fact'=>'La reducción de precios mejoró el margen','source_message_id'=>30],['category'=>'goal','state'=>'active','fact'=>'Aumentar margen','source_message_id'=>40]];
 $e=iqia_rank_experiences($facts,'reduccion de precios y margen de la empresa');
 ensure(count($e)===1&&$e[0]['source_message_id']===10,'accent-normalized experience retrieval excludes irrelevant and retracted records');

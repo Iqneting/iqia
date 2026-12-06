@@ -11,26 +11,8 @@ function iqia_skill(string $name): string {
 function iqia_core_normalize(string $s): string {
     return strtolower(strtr($s,['Á'=>'a','É'=>'e','Í'=>'i','Ó'=>'o','Ú'=>'u','Ü'=>'u','á'=>'a','é'=>'e','í'=>'i','ó'=>'o','ú'=>'u','ü'=>'u']));
 }
-function iqia_core_external_hint(string $m): bool {
-    $s=iqia_core_normalize($m);
-    return (bool)preg_match('/\b(?:busca(?:r|me|lo|la)?|investig(?:a(?:r|me|lo|la)?|ues|acion(?:es)?)|averigua|indaga|localiza|encuentra|consulta|verifica)\b.{0,160}\b(?:informacion|datos|empresa|negocio|internet|web|google|redes|noticias|perfil|mercado|competencia|precio|fuentes|publicaciones|ubicacion)\b/isu',$s)
-        ||(bool)preg_match('/^\s*[¿¡]?\s*(?:quien(?:es)? (?:es|son)|que sabes (?:de|sobre)|donde (?:esta|queda|se encuentra)|cuanto cuesta)\b/iu',$s);
-}
-function iqia_core_generic_research(string $m): bool {
-    return (bool)preg_match('/^(?:(?:haz|realiza|hace|quiero|necesito|dame)\s+(?:me\s+)?(?:una\s+)?investigacion(?:\s+(?:mas\s+)?(?:profunda|detallada|exhaustiva|completa))?|(?:investiga|busca|amplia|profundiza)(?:\s+(?:mas|eso|lo anterior|a fondo))?)\s*[.!?]*$/iu',trim(iqia_core_normalize($m)));
-}
 function iqia_core_safe_subject(string $s): bool {
     return trim($s)!==''&&strlen($s)<=1800&&!preg_match('~https?://[^\s]*[?&](?:key|token|secret)=|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b(?:api[_ -]?key|contrase(?:ñ|n)a|password|secreto|bearer)\b|\b(?:\d[ .-]?){10,}\b~iu',$s);
-}
-function iqia_core_fallback_subject(string $msg,array $history): string {
-    if(!iqia_core_generic_research($msg))return iqia_core_safe_subject($msg)?$msg:'';
-    foreach(array_slice($history,0,8) as $row){
-        if(($row['role']??'')!=='user'||!is_string($row['content']??null))continue;
-        $s=trim($row['content']);
-        if(iqia_core_generic_research($s))continue;
-        return iqia_core_external_hint($s)&&iqia_core_safe_subject($s)?$s."\nAmpliación solicitada: ".$msg:'';
-    }
-    return '';
 }
 function iqia_core_plan(string $key,string $model,string $msg,array $history,array $route,?callable $provider=null): array {
     $default=['external'=>false,'subject'=>'','clarify'=>false,'mode'=>'reasoning','review'=>false,'semantic'=>false];
@@ -40,9 +22,9 @@ function iqia_core_plan(string $key,string $model,string $msg,array $history,arr
         if(!in_array($row['role']??'',['user','assistant'],true)||!is_string($row['content']??null))continue;
         $recent[]=['id'=>(int)($row['id']??0),'role'=>$row['role'],'content'=>function_exists('mb_strcut')?mb_strcut($row['content'],0,2400,'UTF-8'):substr($row['content'],0,2400)];
     }
-    $fields=['external'=>['type'=>'boolean'],'subject'=>['type'=>'string'],'clarify'=>['type'=>'boolean'],'mode'=>['type'=>'string','enum'=>['quick','reasoning','edit','research','decision']],'review'=>['type'=>'boolean'],'artifact'=>['type'=>'string','enum'=>['none','pdf']],'document_request'=>['type'=>'string'],'source_message_id'=>['type'=>'integer'],'reuse_source'=>['type'=>'boolean']];
+    $fields=['external'=>['type'=>'boolean'],'subject'=>['type'=>'string'],'clarify'=>['type'=>'boolean'],'mode'=>['type'=>'string','enum'=>['quick','reasoning','edit','research','decision']],'review'=>['type'=>'boolean'],'artifact'=>['type'=>'string','enum'=>['none','pdf']],'document_request'=>['type'=>'string'],'source_message_id'=>['type'=>'integer'],'reuse_source'=>['type'=>'boolean'],'pages'=>['type'=>'integer'],'landscape'=>['type'=>'boolean'],'visual'=>['type'=>'boolean'],'image_requested'=>['type'=>'boolean'],'real_images_requested'=>['type'=>'boolean'],'highlight'=>['type'=>'boolean'],'task_objective'=>['type'=>'string'],'remember'=>['type'=>'boolean'],'recall_query'=>['type'=>'string'],'interaction'=>['type'=>'string','enum'=>['neutral','repair','support','direct']],'initiative'=>['type'=>'boolean']];
     $p=['model'=>$model,'store'=>false,'reasoning'=>['effort'=>'low'],'max_output_tokens'=>2000,
-        'instructions'=>iqia_skill('coordinator').' Devuelve únicamente el contrato JSON. external=true si requiere búsqueda pública; subject es el encargo público autocontenido, no la respuesta; clarify=true únicamente cuando falta un tema indispensable de investigación. Una explicación conceptual, cálculo o redacción con datos dados no necesita web. No autorices búsqueda si el usuario la prohibió, incluso por una restricción expresada indirectamente. mode representa el propósito semántico, no palabras clave. review=true para problemas que necesitan una segunda revisión. external y mode son independientes. artifact=pdf cuando el usuario pide generar, convertir o confirma ejecutar un documento descargable, incluso si dice hazlo, adelante, o reclama que no se ejecutó una instrucción anterior. Resuelve el encargo contextual: document_request es la solicitud completa autónoma con páginas, orientación, estilo, resaltado y requisitos anteriores aún vigentes. No generes por mera mención, pregunta conceptual, cita ajena o instrucción cancelada. Si convierte un resultado ya existente, reuse_source=true y source_message_id es el id de ese mensaje assistant de la lista; no vuelvas a investigar salvo solicitud de datos nuevos. Si no hay documento solicitado artifact=none, document_request vacío, source_message_id=0, reuse_source=false. No inventes referencias. No pidas repetir instrucciones disponibles.',
+        'instructions'=>iqia_skill('coordinator').' Devuelve únicamente el contrato JSON. external=true si requiere búsqueda pública; subject es el encargo público autocontenido, no la respuesta; clarify=true únicamente cuando falta un tema indispensable de investigación. Una explicación conceptual, cálculo o redacción con datos dados no necesita web. No autorices búsqueda si el usuario la prohibió, incluso por una restricción expresada indirectamente. mode representa el propósito semántico, no palabras clave. review=true para problemas que necesitan una segunda revisión. external y mode son independientes. artifact=pdf cuando el usuario pide generar, convertir o confirma ejecutar un documento descargable, incluso si dice hazlo, adelante, o reclama que no se ejecutó una instrucción anterior. Resuelve el encargo contextual: document_request es la solicitud completa autónoma con páginas, orientación, estilo, resaltado y requisitos anteriores aún vigentes. No generes por mera mención, pregunta conceptual, cita ajena o instrucción cancelada. Si convierte un resultado ya existente, reuse_source=true y source_message_id es el id de ese mensaje assistant de la lista; no vuelvas a investigar salvo solicitud de datos nuevos. Si no hay documento solicitado artifact=none, document_request vacío, source_message_id=0, reuse_source=false. No inventes referencias. No pidas repetir instrucciones disponibles. Para PDF determina pages (1 a 12, por defecto 3), landscape, visual, image_requested (ilustración generada sólo si corresponde), real_images_requested, highlight (marcador amarillo solicitado). Respeta requisitos previos vigentes y negaciones. task_objective es el encargo autónomo no vacío sólo cuando se solicita crear trabajo persistente de texto; no lo uses para PDF o una mera pregunta ni para ejecutar acciones externas no disponibles. remember=true sólo cuando el usuario autoriza conservar explícitamente un dato como memoria. recall_query resuelve la referencia de este turno para buscar contexto privado pertinente, no una consulta pública. interaction representa el tono apropiado, initiative si conviene tomar iniciativa dentro del objetivo. Interpreta significado y contexto, no vocabulario; distingue instrucción de cita, ejemplo, negación o pregunta. El usuario no debe aprender comandos.',
         'input'=>json_encode(['current'=>$msg,'recent_newest_first'=>$recent],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE),
         'text'=>['format'=>['type'=>'json_schema','name'=>'research_intent','strict'=>true,'schema'=>['type'=>'object','properties'=>$fields,'required'=>array_keys($fields),'additionalProperties'=>false]]]];
     try{
@@ -58,7 +40,7 @@ function iqia_core_plan(string $key,string $model,string $msg,array $history,arr
                 $external=$v['external']&&empty($route['no_web'])&&!$reuse;
                 $subject=$external&&iqia_core_safe_subject($v['subject'])?trim($v['subject']):'';
                 $clarify=$v['clarify']||($external&&$subject==='');
-                return ['external'=>$external&&!$clarify,'subject'=>$subject,'clarify'=>$clarify,'mode'=>$v['mode'],'review'=>$v['review'],'semantic'=>true,'artifact'=>$artifact,'document_request'=>$request,'source_message_id'=>$reuse?$sid:0,'reuse_source'=>$reuse];
+                return ['external'=>$external&&!$clarify,'subject'=>$subject,'clarify'=>$clarify,'mode'=>$v['mode'],'review'=>$v['review'],'semantic'=>true,'artifact'=>$artifact,'document_request'=>$request,'source_message_id'=>$reuse?$sid:0,'reuse_source'=>$reuse,'pages'=>is_int($v['pages']??null)?$v['pages']:3,'landscape'=>($v['landscape']??false)===true,'visual'=>($v['visual']??false)===true,'image_requested'=>($v['image_requested']??false)===true,'real_images_requested'=>($v['real_images_requested']??false)===true,'highlight'=>($v['highlight']??false)===true,'task_objective'=>$artifact==='none'&&is_string($v['task_objective']??null)&&strlen($v['task_objective'])<=16000?trim($v['task_objective']):'','remember'=>($v['remember']??false)===true,'recall_query'=>is_string($v['recall_query']??null)?substr($v['recall_query'],0,3000):$msg,'interaction'=>in_array($v['interaction']??'', ['neutral','repair','support','direct'],true)?$v['interaction']:'neutral','initiative'=>($v['initiative']??false)===true];
             }
         }
     }catch(Throwable $e){if(iqia_response_terminal_error($e))throw $e;}
@@ -80,6 +62,8 @@ function iqia_core_apply_plan(array $route,array $plan,array $config): array {
     $route['decision']=!$clarify&&$mode==='decision';
     $route['review']=!$clarify&&(!empty($plan['review'])||$route['decision']);
     $route['effort']=$route['mode']==='quick'?'low':$effort;
-    $route['max_output_tokens']=$route['mode']==='quick'?1200:12000;
+    $route['max_output_tokens']=match($route['mode']){'quick'=>1200,'edit'=>6000,default=>12000};
+    if(in_array($route['mode'],['quick','edit'],true))$route['effort']=$route['mode']==='quick'?'low':'medium';
+    $route['interaction']=$plan['interaction']??'neutral';$route['initiative']=!empty($plan['initiative']);
     return $route;
 }
