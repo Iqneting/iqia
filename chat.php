@@ -154,9 +154,10 @@ try {
         catch(Throwable $e){ error_log('IQIA semantic recall: '.get_class($e).' / '.$e->getCode()); }
         if($compact){
             $remaining=3;
-            foreach(['knowledge','memories','recall','semantic'] as $bucket){
-                $bucket=array_slice($bucket,0,max(0,$remaining));$remaining-=count($bucket);
-            }
+            $knowledge=array_slice($knowledge,0,$remaining);$remaining-=count($knowledge);
+            $memories=array_slice($memories,0,$remaining);$remaining-=count($memories);
+            $recall=array_slice($recall,0,$remaining);$remaining-=count($recall);
+            $semantic=array_slice($semantic,0,$remaining);
         }
         $instruction=iqia_conversation_policy().iqia_route_instructions($route).iqia_turn_policy($msg,$history,$route).iqia_interaction_policy($msg,$route);
         if($route['execution_profile']!=='lookup'&&$route['mode']!=='quick')$instruction.=' '.iqia_skill('analyst').' '.iqia_skill('verifier');
