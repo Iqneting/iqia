@@ -1,6 +1,6 @@
 {
-  "version": "0.3.40",
-  "release": "straipy-responsive-chat-containment",
+  "version": "0.4.0",
+  "release": "straipy-efficient-intelligence-architecture",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -140,7 +140,14 @@
     "safe-readable-markdown",
     "viewport-contained-chat",
     "mobile-table-local-scroll",
-    "mobile-viewport-regression"
+    "mobile-viewport-regression",
+    "central-economic-execution-policy",
+    "compact-addressable-planning-context",
+    "semantic-context-expansion",
+    "sol-contextual-generation",
+    "luna-coordination",
+    "per-operation-cost-telemetry",
+    "idle-browser-no-evaluation"
   ],
   "date": "2026-12-06"
 }

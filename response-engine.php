@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/budget.php';
+require_once __DIR__.'/efficiency.php';
 function iqia_stream_start(): void {
     header('Content-Type: application/x-ndjson; charset=UTF-8');
     header('X-Accel-Buffering: no');
@@ -53,11 +54,12 @@ function iqia_specialist_model(string $main,string $purpose,array $config): stri
     if(!in_array($purpose,['research_intent','learning_facts','research_assessment'],true))return $main;
     if(!empty($config['openai_utility_model']))return (string)$config['openai_utility_model'];
     if($main!=='gpt-6.2-astra')return $main;
-    return $purpose==='learning_facts'?'gpt-6-luna':'gpt-6.2-sol';
+    return iqia_efficient_model($main,$config,'focused');
 }
 function iqia_chat_model(string $main,array $route,array $config,bool $privateOrDocument=false): string {
-    if($main!=='gpt-6.2-astra'||$privateOrDocument||!empty($route['review'])||!empty($route['decision'])||!empty($route['tools'])||($route['mode']??'')!=='quick'||($route['context_scope']??'')!=='self_contained')return $main;
-    return (string)($config['openai_fast_model']??'gpt-6.2-sol');
+    // The semantic effort, not whether the turn has memory, determines intelligence.
+    if($privateOrDocument)return $main;
+    return iqia_efficient_model($main,$config,iqia_execution_tier($route));
 }
 function iqia_cache_payload(array $payload): array {
     if(!is_string($payload['instructions']??null)||$payload['instructions']===''||!isset($payload['input']))return $payload;
@@ -82,6 +84,10 @@ function iqia_response_call(string $key,array $payload,?callable $emit=null,int 
     if($cid>0&&in_array($purpose,['research_intent','learning_facts','research_assessment'],true)){
         require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$payload['model']=iqia_specialist_model((string)($payload['model']??''),$purpose,$cfg);
         $payload['reasoning']=['effort'=>'low'];
+    }
+    if($cid>0&&($purpose==='straipy_pdf_plan'||($purpose==='web_research'&&($payload['reasoning']['effort']??'')==='low'))){
+        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);
+        $payload['model']=iqia_efficient_model((string)($payload['model']??''),$cfg,'standard');
     }
     $payload=iqia_cache_payload($payload);
     $ticket=iqia_budget_begin($key,$purpose,(string)($payload['model']??'unknown'));

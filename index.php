@@ -75,25 +75,8 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 'use strict';
 const notice=document.getElementById('notice'),message=document.getElementById('message'),thread=document.getElementById('thread'),form=document.getElementById('composer'),send=form.querySelector('button[type=submit]');
 const csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
-let pending=false,learning=false;
-const canEvaluate=<?=json_encode($_SESSION['role']==='owner')?>;
-let evaluating=false,evalFinished=false;
-async function autoEvaluate(){
- if(!canEvaluate||evalFinished||evaluating||pending||learning||document.hidden||pdfWatchers.size>0)return;
- evaluating=true;
- try{
-  const r=await fetch('evaluation-api.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:'{}',keepalive:true});
-  if(r.status===401||r.status===403){evalFinished=true;return;}
-  if(!r.ok){evalFinished=true;return;}
-  const d=await r.json();if(d.disabled||d.diagnostic_paused||d.done===d.total&&!d.busy)evalFinished=true;
- }catch(e){evalFinished=true;}finally{evaluating=false;}
-}
-if(canEvaluate){setTimeout(()=>void autoEvaluate(),20000);setInterval(()=>void autoEvaluate(),30000);}
+let pending=false;
 const thinking=document.getElementById('thinking'),thinkingTime=document.getElementById('thinking-time');
-async function learn(){
- if(learning)return;learning=true;
- try{await fetch('learn-worker.php',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},keepalive:true});}catch(e){}finally{learning=false;}
-}
 function append(role,content,artifact=null,job=null,topic=''){
   const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
   if(role==='user')el.textContent=content;else {el.dataset.topic=topic;if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}else if(job)watchPdf(el,job,job.status!=='completed');else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);}}

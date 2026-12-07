@@ -17,7 +17,7 @@ function iqia_recent_context(array $descending,int $budget=64000,int $maxMessage
         if($remaining<100||count($input)>=$maxMessages)break;
         if(!in_array($m['role']??'',['user','assistant'],true)||!is_string($m['content']??null))continue;
         // Reserve room for more than one turn; do not discard all context after a large answer.
-        $cap=min($remaining,$i<4?16000:5000);
+        $cap=min($remaining,$maxMessages<=6?($i<2?5000:2000):($i<4?16000:5000));
         $content=iqia_clip($m['content'],$cap);
         $remaining-=strlen($content);$oldest=(int)$m['id'];
         array_unshift($input,['role'=>$m['role'],'content'=>$content]);

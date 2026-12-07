@@ -1,0 +1,7 @@
+# Straipy 0.4.0 — arquitectura económica
+Baseline production 0.3.39; mobile 0.3.40 integrated.
+Source evidence: 6 Dec 2026 screenshots: 4 Sol coordinator attempts, 32,043 input tokens, latest request 16,906 input and 2,397 output tokens across 3 calls; no web searches. Ledger proves model availability for Luna learning and Sol coordination, not quality of new routes.
+Policy: semantic coordinator compact previews, original IDs retained, explicit expansion when insufficient. Model selection by reasoning/review risk, not history length. Sol handles standard contextual requests, Astra advanced. Original private document analysis remains capable; layout and simple public research use Sol. Owner learning authorization, durable batch processing and backoff retained; browser no longer polls disabled evaluation.
+Cost estimates per call use standard short-context text rates, exclude unknown/cache writes/tools and actual billing. Never assert simulated quality or a monetary saving from mocks.
+Release gate: all regression tests and comparison against baseline; real provider validation requires separately controlled requests, no bulk spending. Preserve source history, tasks and MariaDB. No change to optional user quota policy.
+Official refs: https://developers.openai.com/api/docs/pricing ; https://developers.openai.com/api/docs/models ; https://developers.openai.com/api/docs/guides/prompt-caching .

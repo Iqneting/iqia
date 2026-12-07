@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/db.php';
+require_once __DIR__.'/efficiency.php';
 /** A single ledger covers every billable HTTP attempt. No credentials or prompt contents stored. */
 function iqia_budget_scope(int $cid,string $key): void {
     $GLOBALS['iqia_budget_scopes'][hash('sha256',$key)]=$cid;
@@ -96,4 +97,17 @@ function iqia_budget_error(Throwable $e): bool {return in_array($e->getMessage()
 function iqia_budget_recent_requests(PDO $db,int $cid): array {
     $q=$db->prepare("SELECT t.request_key,MIN(t.kind) kind,MIN(l.created_at) started,MAX(l.finished_at) finished,COUNT(*) calls,GROUP_CONCAT(DISTINCT l.purpose ORDER BY l.purpose) operations,GROUP_CONCAT(DISTINCT l.model ORDER BY l.model) models,COALESCE(SUM(l.input_tokens),0) input_tokens,COALESCE(SUM(l.output_tokens),0) output_tokens,COALESCE(SUM(t.cached_tokens),0) cached_tokens,COALESCE(SUM(t.reasoning_tokens),0) reasoning_tokens,COALESCE(SUM(l.web_calls),0) web_calls,SUM(l.outcome IN ('unknown','pending')) uncertain,SUM(l.input_tokens IS NULL AND l.output_tokens IS NULL) missing_usage FROM iqia_budget_ledger l JOIN iqia_budget_trace t ON t.ledger_id=l.id AND t.company_id=l.company_id WHERE l.company_id=? AND t.request_key IS NOT NULL AND l.created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) GROUP BY t.request_key ORDER BY MAX(l.id) DESC LIMIT 30");
     $q->execute([$cid]);return $q->fetchAll();
+}
+
+/** Billed-model breakdown within each request. No prompts, API keys or personal content. */
+function iqia_budget_request_operations(PDO $db,int $cid): array {
+    $q=$db->prepare("SELECT t.request_key,l.id,l.purpose,l.model,l.input_tokens,l.output_tokens,l.web_calls,l.outcome,t.cached_tokens,t.reasoning_tokens,t.usage_json FROM iqia_budget_trace t JOIN iqia_budget_ledger l ON l.company_id=t.company_id AND l.id=t.ledger_id WHERE t.company_id=? AND t.request_key IS NOT NULL AND l.created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY) ORDER BY l.id DESC LIMIT 500");
+    $q->execute([$cid]);$out=[];
+    foreach($q->fetchAll() as $r){
+        $usage=json_decode($r['usage_json']??'{}',true)?:[];
+        $writes=(int)($usage['input_tokens_details']['cache_write_tokens']??0);
+        $r['estimate_usd']=iqia_estimated_text_usd($r['model'],isset($r['input_tokens'])?(int)$r['input_tokens']:null,isset($r['output_tokens'])?(int)$r['output_tokens']:null,(int)$r['cached_tokens'],$writes);
+        unset($r['usage_json']);$out[$r['request_key']][]=$r;
+    }
+    return $out;
 }

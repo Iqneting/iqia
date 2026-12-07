@@ -108,7 +108,7 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/e2e-browser.py
       - name: Compare browser economics with V0.3.37
-        if: github.event_name == 'pull_request' && (github.head_ref == 'audit/economia-v037' || github.head_ref == 'release/adaptive-economy-render-20261206')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'audit/economia-v037' || github.head_ref == 'release/adaptive-economy-render-20261206' || github.head_ref == 'release/v040-efficient-intelligence')
         env:
           IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
           IQIA_TEST_USER: iqia_test

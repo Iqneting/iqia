@@ -131,7 +131,7 @@ $p=iqia_core_plan('fixture','fixture','No es tarea, dame las direcciones aquí',
 check($p['external']&&$p['cancel_targets']===['task:5']&&iqia_core_background_objective($p)===null,'cancellation and requested new result are independent');
 
 require_once __DIR__.'/../response-engine.php';
-check(iqia_specialist_model('gpt-6.2-astra','research_intent',[])==='gpt-6.2-sol','efficient semantic coordinator default');
+check(iqia_specialist_model('gpt-6.2-astra','research_intent',[])==='gpt-6-luna','efficient semantic coordinator default');
 check(iqia_specialist_model('gpt-6.2-astra','learning_facts',[])==='gpt-6-luna','light batched learning');
 check(iqia_specialist_model('gpt-6.2-astra','response',[])==='gpt-6.2-astra','main capability unchanged');
 check(iqia_chat_model('gpt-6.2-astra',['mode'=>'quick','context_scope'=>'self_contained'],[])==='gpt-6.2-sol','simple independent response uses efficient model');
@@ -142,3 +142,13 @@ check(count(iqia_recent_context($h8,18000,4)['input'])===4,'ordinary context win
 check(count(iqia_recent_context($h8,64000,30)['input'])===8,'extended context retains history');
 $cache=iqia_cache_payload(['instructions'=>iqia_conversation_policy().' Ajuste variable','input'=>[['role'=>'user','content'=>'Dato privado']]]);
 check(!isset($cache['instructions'])&&$cache['input'][0]['role']==='developer'&&$cache['input'][0]['content']===iqia_conversation_policy()&&$cache['input'][2]['content']==='Dato privado','stable developer prefix before changing data');
+
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'edit','context_scope'=>'recent','effort'=>'low'],[])==='gpt-6.2-sol','contextual editing uses Sol');
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'reasoning','context_scope'=>'extended','effort'=>'medium'],[])==='gpt-6.2-sol','long memory is independent of model tier');
+check(iqia_chat_model('gpt-6.2-astra',['mode'=>'reasoning','effort'=>'high'],[])==='gpt-6.2-astra','advanced reasoning retains Astra');
+$large=[];for($i=30;$i>0;$i--)$large[]=['id'=>$i,'role'=>$i%2?'user':'assistant','content'=>str_repeat('Contexto de prueba 15080 MXN. ',250)];
+$compact=iqia_plan_context($large);$expanded=iqia_plan_context($large,true);
+check(count($compact)===30&&array_column($compact,'id')===array_column($large,'id'),'all addressable history IDs preserved in planner index');
+check(strlen(json_encode($compact))<strlen(json_encode($expanded))*.55,'compact coordinator projection reduces repeated history');
+check(abs(iqia_estimated_text_usd('gpt-6.2-sol',10000,1000,2000)-0.0262)<.000001,'per-model cache aware estimate');
+check(iqia_estimated_text_usd('unknown',1000,1000)===null&&iqia_estimated_text_usd('gpt-6.2-sol',1000,1000,0,100)===null,'unknown cost is not reported as zero');

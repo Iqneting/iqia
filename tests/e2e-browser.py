@@ -56,6 +56,10 @@ class Mock(BaseHTTPRequestHandler):
                 assert base64.b64decode(part["file_data"].split(",",1)[1]).startswith(b"%PDF-")
                 body="Informe: importe de prueba 15,080 MXN. Página 1."
         elif name=="research_intent":
+            if not os.environ.get("IQIA_FIXTURE_BASELINE"):
+                assert len(p["instructions"])<4600,"compact semantic policy"
+                inp=json.loads(p["input"])
+                assert all(len(m["content"].encode())<= (1100 if i<4 else 160) for i,m in enumerate(inp["recent_newest_first"])),"bounded routing preview"
             counts["route"]+=1
             decision={"external":True,"subject":"Mercado público de software en México","clarify":False,"mode":"research","review":True,"artifact":"none","document_request":"","source_message_id":0,"reuse_source":False,"pages":3,"landscape":False,"visual":False,"image_requested":False,"real_images_requested":False,"highlight":False,"task_objective":"","remember":False,"recall_query":"mercado público","interaction":"neutral","initiative":False,"execution_profile":"deep"}
             if scenario=="pdf":

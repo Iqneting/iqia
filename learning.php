@@ -85,9 +85,9 @@ function iqia_learning_run(PDO $db,int $cid,int $uid,string $key,string $model,?
         $sources[$id]=$s;$safe[]=['id'=>$id,'content'=>$s];
     }
     $recent=iqia_learning_context($db,$cid,$uid);
-    $relevant=iqia_learning_relevant($db,$cid,$uid,implode("\n",array_column($safe,'content')),60);
-    $known=array_values(array_column(array_merge($recent,$relevant),null,'fact_key'));
-    $known=iqia_context_rows($known,24000,70);
+    $relevant=iqia_learning_relevant($db,$cid,$uid,implode("\n",array_column($safe,'content')),30,true);
+    $known=array_values(array_column(array_merge($relevant,array_slice($recent,0,6)),null,'fact_key'));
+    $known=iqia_context_rows($known,10000,36);
     $facts=$safe?($extractor??'iqia_learning_extract')($key,$model,$safe,$known):[];
     if(!is_array($facts))throw new RuntimeException('learning_invalid');
     // Stable ordering ensures that later corrections and retractions win.
