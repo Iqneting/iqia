@@ -121,3 +121,29 @@ jobs:
           mkdir -p "$IQIA_FIXTURE_ROOT"
           git archive "$baseline" | tar -x -C "$IQIA_FIXTURE_ROOT"
           python tests/e2e-browser.py
+
+      - name: Compare real model routing against production V0.3.39 (simulated provider)
+        if: github.event_name == 'pull_request' && github.head_ref == 'release/v040-efficient-intelligence'
+        env:
+          IQIA_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=iqia_test;charset=utf8mb4
+          IQIA_TEST_USER: iqia_test
+          IQIA_TEST_PASSWORD: iqia_test
+          IQIA_MODEL_FIXTURE: 1
+        run: |
+          python tests/e2e-browser.py | tee /tmp/economy-040.log
+          baseline=cf4f38099a89c83324d5eafb5976844f749dcdda
+          git fetch --depth=1 origin "$baseline"
+          export IQIA_FIXTURE_ROOT="$RUNNER_TEMP/straipy-baseline-039"
+          mkdir -p "$IQIA_FIXTURE_ROOT"
+          git archive "$baseline" | tar -x -C "$IQIA_FIXTURE_ROOT"
+          export IQIA_FIXTURE_BASELINE=039
+          python tests/e2e-browser.py | tee /tmp/economy-039.log
+          python - <<'PY'
+          import json
+          def costs(path):
+              return json.loads(next(line.split(" ",1)[1] for line in open(path) if line.startswith("SIMULATED_TEXT_USD ")))
+          old=costs("/tmp/economy-039.log");new=costs("/tmp/economy-040.log")
+          for name in ("conversation","expense_list","intent_repair","followup"):
+              assert new[name]<old[name],(name,old[name],new[name])
+          print("ECONOMY_COMPARISON "+json.dumps({"baseline":old,"candidate":new,"total_before":sum(old.values()),"total_after":sum(new.values())},sort_keys=True))
+          PY

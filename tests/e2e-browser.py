@@ -9,6 +9,10 @@ from collections import defaultdict
 from tiktoken import get_encoding
 
 ROOT=pathlib.Path(os.environ.get("IQIA_FIXTURE_ROOT", pathlib.Path(__file__).resolve().parents[1]))
+REAL_MODELS=os.environ.get('IQIA_MODEL_FIXTURE')=='1'
+PREVIOUS=os.environ.get('IQIA_FIXTURE_BASELINE')=='039'
+CANDIDATE=not os.environ.get('IQIA_FIXTURE_BASELINE')
+MODEL_USAGE=defaultdict(lambda: defaultdict(lambda: dict(calls=0,input_tokens=0,output_tokens=0)))
 encoder=get_encoding("o200k_base")
 usage=defaultdict(lambda: dict(calls=0,input_tokens=0,output_tokens=0,errors=0))
 def token_count(value):
@@ -36,8 +40,16 @@ class Mock(BaseHTTPRequestHandler):
         sample=usage[scenario]
         sample["calls"]+=1
         if self.path.endswith("/responses"):
-            expected="fixture-utility" if name in ("research_intent","research_assessment","learning_facts") else "fixture"
-            assert p["model"]==expected,(name,p["model"])
+            if REAL_MODELS:
+                assert p["model"] in ("gpt-6.2-astra","gpt-6.2-sol","gpt-6-luna"),(name,p["model"])
+                if name=="research_intent": assert p["model"]==("gpt-6.2-sol" if PREVIOUS else "gpt-6-luna")
+                if name=="learning_facts": assert p["model"]=="gpt-6-luna"
+                if name=="straipy_pdf_plan": assert p["model"]==("gpt-6.2-astra" if PREVIOUS else "gpt-6.2-sol")
+                if not name and not p.get("tools") and scenario in ("expense_list","intent_repair","followup"):
+                    assert p["model"]==("gpt-6.2-astra" if PREVIOUS else "gpt-6.2-sol"),(scenario,p["model"])
+            else:
+                expected="fixture-utility" if name in ("research_intent","research_assessment","learning_facts") else "fixture"
+                assert p["model"]==expected,(name,p["model"])
         annotations=[]
         if quota:
             counts["route"]+=1
@@ -68,10 +80,11 @@ class Mock(BaseHTTPRequestHandler):
                 decision.update(external=False,subject="",mode="edit",review=False,artifact="pdf",document_request="Informe anterior con resaltado amarillo",source_message_id=src["id"],reuse_source=True,pages=2,highlight=True)
             elif scenario=="conversation":
                 decision.update(external=False,subject="",mode="quick",review=False,context_scope="self_contained",reasoning_effort="low")
+                if CANDIDATE: decision["direct_answer"]="Respuesta directa de aceptación."
             elif scenario=="followup":
                 inp=json.loads(p["input"])
                 src=next(m for m in inp["recent_newest_first"] if m["role"]=="assistant" and "Consulta directa:" in m["content"])
-                decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="recent",existing_source_ids=[src["id"]],existing_evidence_sufficient=True)
+                decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="recent",reasoning_effort="low",existing_source_ids=[src["id"]],existing_evidence_sufficient=True)
             elif scenario=="stop":
                 inp=json.loads(p["input"])
                 target=next(j["target"] for j in inp["active_jobs"] if j["target"].startswith("pdf:"))
@@ -81,9 +94,9 @@ class Mock(BaseHTTPRequestHandler):
             elif scenario=="intent_repair":
                 inp=json.loads(p["input"])
                 target=next(j["target"] for j in inp["active_jobs"] if j["target"].startswith("task:") and "análisis de gastos" in j["objective"])
-                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",delivery="conversation",background_authority="none",task_objective="Preparar listado",cancel_targets=[target])
+                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",reasoning_effort="low",delivery="conversation",background_authority="none",task_objective="Preparar listado",cancel_targets=[target])
             elif scenario=="expense_list":
-                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",delivery="conversation",background_authority="none",task_objective="Preparar listado cronológico")
+                decision.update(external=False,subject="",mode="reasoning",review=False,execution_profile="standard",context_scope="recent",reasoning_effort="low",delivery="conversation",background_authority="none",task_objective="Preparar listado cronológico")
             elif scenario=="lookup":
                 decision.update(external=True,subject="Horarios de barberías de Veracruz",mode="quick",review=False,execution_profile="lookup",context_scope="self_contained",reasoning_effort="low")
             elif scenario in ("attachments","attachment_recall"):
@@ -136,6 +149,7 @@ class Mock(BaseHTTPRequestHandler):
         measured_output=token_count(body)
         sample["input_tokens"]+=measured_input
         sample["output_tokens"]+=measured_output
+        bucket=MODEL_USAGE[scenario][p['model']];bucket['calls']+=1;bucket['input_tokens']+=measured_input;bucket['output_tokens']+=measured_output
         data=json.dumps({"status":"completed","id":"resp_fixture","usage":{"input_tokens":measured_input,"input_tokens_details":{"cached_tokens":0},"output_tokens":measured_output,"output_tokens_details":{"reasoning_tokens":0}},"output":([{"type":"web_search_call"}] if p.get("tools") else [])+[{"type":"message","content":[{"type":"output_text","text":body,"annotations":annotations}]}]}).encode()
         if p.get("stream"):
             self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
@@ -170,7 +184,9 @@ foreach($db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $n){
 $db->exec('SET FOREIGN_KEY_CHECKS=1');
 """)
     subprocess.run(["php",str(reset)],check=True)
-    (base/"iqia-ai-company-1.json").write_text(json.dumps({"openai_api_key":"fixture-only","openai_model":"fixture","openai_utility_model":"fixture-utility","openai_reasoning_effort":"medium"}))
+    fixture_config={"openai_api_key":"fixture-only","openai_model":"gpt-6.2-astra" if REAL_MODELS else "fixture","openai_reasoning_effort":"medium"}
+    if not REAL_MODELS: fixture_config["openai_utility_model"]="fixture-utility"
+    (base/"iqia-ai-company-1.json").write_text(json.dumps(fixture_config))
     url="http://localhost:18769";log=(base/"http.log").open("w+")
     server=subprocess.Popen(["php","-S","127.0.0.1:18769","-t",str(site)],stdout=log,stderr=log)
     try:
@@ -314,6 +330,7 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             before=counts.copy()
             replay=context.request.post(url+"/chat.php",headers={"X-CSRF-Token":csrf},data={**raw,"stream":False})
             check(replay.ok and replay.json()["answer"]=="Respuesta directa de aceptación." and counts==before,"direct chat replay no coordinator or duplicate reply")
+            check(usage["conversation"]["calls"]==(1 if CANDIDATE else 2),"social turn uses one generated call only on candidate")
             # Private multimodal upload and persistent semantic recall after a fresh browser session.
             scenario="attachments"
             png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV1sAAAAASUVORK5CYII=")
@@ -449,3 +466,8 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
         server.terminate();server.wait(timeout=10);log.close();mock.shutdown();mock.server_close()
 
 print("HTTP_ECONOMY "+json.dumps(dict(usage),sort_keys=True))
+print("MODEL_ECONOMY "+json.dumps({scenario:dict(models) for scenario,models in MODEL_USAGE.items()},sort_keys=True))
+if REAL_MODELS:
+    rates={"gpt-6.2-astra":(8,40),"gpt-6.2-sol":(2,10),"gpt-6-luna":(.1,.5)}
+    cost={scenario:sum((u["input_tokens"]*rates[m][0]+u["output_tokens"]*rates[m][1])/1e6 for m,u in models.items()) for scenario,models in MODEL_USAGE.items()}
+    print("SIMULATED_TEXT_USD "+json.dumps(cost,sort_keys=True))

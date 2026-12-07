@@ -5,3 +5,5 @@ Policy: semantic coordinator compact previews, original IDs retained, explicit e
 Cost estimates per call use standard short-context text rates, exclude unknown/cache writes/tools and actual billing. Never assert simulated quality or a monetary saving from mocks.
 Release gate: all regression tests and comparison against baseline; real provider validation requires separately controlled requests, no bulk spending. Preserve source history, tasks and MariaDB. No change to optional user quota policy.
 Official refs: https://developers.openai.com/api/docs/pricing ; https://developers.openai.com/api/docs/models ; https://developers.openai.com/api/docs/guides/prompt-caching .
+
+Single-pass social response: coordinator may generate a short answer only when its semantic contract confirms no external evidence, factual or computational task, history, tool, memory write, or review. Server verifies all flags and preserves receipts. Expanded planner uses Sol. CI includes identical simulated provider workloads with production model identifiers compared against 0.3.39; token estimates exclude actual cache/tool charges.

@@ -77,12 +77,13 @@ function iqia_cache_payload(array $payload): array {
 }
 function iqia_response_call(string $key,array $payload,?callable $emit=null,int $timeout=100): array {
     $purpose=$payload['text']['format']['name']??(!empty($payload['tools'])?'web_research':'response');
+    $expanded=!empty($payload['_iqia_expanded_plan']);unset($payload['_iqia_expanded_plan']);
     // Existing research rounds use 2–3 searches; bound any other built-in tool route too.
     if(!empty($payload['tools']))$payload['max_tool_calls']=min(3,max(1,(int)($payload['max_tool_calls']??3)));
     // Specialization is configurable; never invent or assume access to a cheaper model.
     $cid=$GLOBALS['iqia_budget_scopes'][hash('sha256',$key)]??0;
     if($cid>0&&in_array($purpose,['research_intent','learning_facts','research_assessment'],true)){
-        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$payload['model']=iqia_specialist_model((string)($payload['model']??''),$purpose,$cfg);
+        require_once __DIR__.'/ai-config.php';$cfg=iqia_ai_config($cid);$payload['model']=$expanded&&$purpose==='research_intent'?iqia_efficient_model((string)($payload['model']??''),$cfg,'standard'):iqia_specialist_model((string)($payload['model']??''),$purpose,$cfg);
         $payload['reasoning']=['effort'=>'low'];
     }
     if($cid>0&&($purpose==='straipy_pdf_plan'||($purpose==='web_research'&&($payload['reasoning']['effort']??'')==='low'))){

@@ -47,3 +47,14 @@ function iqia_estimated_text_usd(string $model,?int $input,?int $output,int $cac
     if($writes>0)return null;
     return (($input-$cached)*$in+$cached*$read+$output*$out)/1000000;
 }
+
+/** Direct answer is model-generated, never a keyword rule or fixed response.
+ * All stateful, sensitive and tool-bearing routes must take the normal executor. */
+function iqia_direct_answer(array $plan,array $route,bool $private=false): ?string {
+    $answer=$plan['direct_answer']??'';
+    if($private||empty($plan['semantic'])||!is_string($answer)||trim($answer)===''||strlen($answer)>1600)return null;
+    if(($plan['delivery']??'')!=='conversation'||($plan['context_scope']??'')!=='self_contained'||($plan['mode']??'')!=='quick'||($plan['reasoning_effort']??'')!=='low'||($plan['artifact']??'none')!=='none')return null;
+    foreach(['external','clarify','review','remember','task_objective','cancel_targets','existing_source_ids','attachment_ids','attachment_reread_ids'] as $flag)if(!empty($plan[$flag]))return null;
+    if(!empty($route['decision'])||!empty($route['tools'])||!empty($route['review']))return null;
+    return trim($answer);
+}

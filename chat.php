@@ -226,7 +226,12 @@ try {
             }
         }else{
         if($reread)$payload=iqia_attachment_hydrate($db,$cid,$uid,$payload,$reread);
-        $result=iqia_verified_response($key,$payload,$route,$stream?'iqia_emit':null);$parts=[];$sources=[];
+        $direct=iqia_direct_answer($plan,$route,!empty($selected)||!empty($stopped));
+        if($direct!==null){
+            if($stream)iqia_emit(['type'=>'delta','text'=>$direct]);
+            $result=['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$direct]]]],'usage'=>$plan['direct_usage']??[]];
+        }else $result=iqia_verified_response($key,$payload,$route,$stream?'iqia_emit':null);
+        $parts=[];$sources=[];
         foreach($result['output']??[] as $item){
             if(($item['type']??'')!=='message')continue;
             foreach($item['content']??[] as $part){

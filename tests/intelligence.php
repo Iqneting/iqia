@@ -152,3 +152,8 @@ check(count($compact)===30&&array_column($compact,'id')===array_column($large,'i
 check(strlen(json_encode($compact))<strlen(json_encode($expanded))*.55,'compact coordinator projection reduces repeated history');
 check(abs(iqia_estimated_text_usd('gpt-6.2-sol',10000,1000,2000)-0.0262)<.000001,'per-model cache aware estimate');
 check(iqia_estimated_text_usd('unknown',1000,1000)===null&&iqia_estimated_text_usd('gpt-6.2-sol',1000,1000,0,100)===null,'unknown cost is not reported as zero');
+
+$directPlan=['semantic'=>true,'direct_answer'=>'Gracias por tu mensaje.','delivery'=>'conversation','context_scope'=>'self_contained','mode'=>'quick','reasoning_effort'=>'low','artifact'=>'none'];
+check(iqia_direct_answer($directPlan,[])==='Gracias por tu mensaje.','generated single-pass social answer eligible');
+foreach(['external'=>true,'review'=>true,'remember'=>true,'cancel_targets'=>['task:1'],'existing_source_ids'=>[1],'delivery'=>'background','context_scope'=>'recent','mode'=>'reasoning','reasoning_effort'=>'medium','artifact'=>'pdf'] as $f=>$value)check(iqia_direct_answer(array_replace($directPlan,[$f=>$value]),[])===null,'stateful or complex turn cannot bypass execution '.$f);
+check(iqia_direct_answer($directPlan,[],true)===null,'private evidence cannot bypass normal execution');
