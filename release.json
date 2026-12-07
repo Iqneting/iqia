@@ -1,6 +1,6 @@
 {
-  "version": "0.3.39",
-  "release": "straipy-adaptive-economy-readable-chat",
+  "version": "0.3.40",
+  "release": "straipy-responsive-chat-containment",
   "features": [
     "context-continuity",
     "adaptive-conversation",
@@ -137,7 +137,10 @@
     "adaptive-specialist-models",
     "cache-eligible-developer-prefix",
     "compact-context-retrieval",
-    "safe-readable-markdown"
+    "safe-readable-markdown",
+    "viewport-contained-chat",
+    "mobile-table-local-scroll",
+    "mobile-viewport-regression"
   ],
   "date": "2026-12-06"
 }

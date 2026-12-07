@@ -373,6 +373,29 @@ $db->exec('SET FOREIGN_KEY_CHECKS=1');
             # Real DOM presentation, mobile overflow and injection resistance.
             if not os.environ.get("IQIA_FIXTURE_BASELINE"):
                 check(page.evaluate("""() => {const e=document.createElement('div');renderAnswer(e,'## Gastos\\n\\n| Fecha | Concepto | Importe |\\n| --- | --- | ---: |\\n| 2 dic. | Hotel | $1,100.00 |\\n| **Total** | | **$1,100.00** |\\n\\n- Aclaración\\n\\n<img src=x onerror=alert(1)>');return e.querySelectorAll('table tbody tr').length===2&&e.querySelector('th').textContent==='Fecha'&&e.querySelector('td strong').textContent==='Total'&&e.querySelector('li').textContent==='Aclaración'&&!e.querySelector('img')&&e.textContent.includes('<img');}"""),"safe Markdown table and formatting render without HTML injection")
+            # Actual mobile viewport, including the intrinsic width of a real response inside main.
+            # These checks render locally and never send a chat request.
+            if not os.environ.get("IQIA_FIXTURE_BASELINE"):
+                before=counts.copy()
+                mobile=browser.new_context(storage_state=context.storage_state(),viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+                mp=mobile.new_page()
+                mp.goto(url+"/")
+                mp.locator("#message").wait_for()
+                wide="| "+" | ".join("Columna "+str(i) for i in range(8))+" |\\n| "+" | ".join(["---"]*8)+" |\\n| "+" | ".join(["Texto extenso de prueba"]*8)+" |\\n\\n"
+                # use actual newlines when sending the fixture to the browser
+                wide=wide.replace("\\n","\n")+"\n\x60\x60\x60text\n"+"X"*220+"\n\x60\x60\x60"
+                mp.evaluate("(txt)=>{ const el=append('assistant',txt);el.id='layout-regression'; }",wide)
+                for width in (320,390,430,780):
+                    mp.set_viewport_size({"width":width,"height":844})
+                    metrics=mp.evaluate("""() => {const root=document.documentElement, q=s=>document.querySelector(s);const table=q('#layout-regression .answer-table-scroll'),code=q('#layout-regression pre');return {viewport:innerWidth,root:root.scrollWidth,body:document.body.scrollWidth,center:q('.center').getBoundingClientRect().width,composer:q('.composer').getBoundingClientRect().right,header:q('header').scrollWidth,tableWidth:table.clientWidth,tableScroll:table.scrollWidth,codeWidth:code.clientWidth,codeScroll:code.scrollWidth};}""")
+                    check(metrics["viewport"]==width and metrics["root"]<=width+1 and metrics["body"]<=width+1 and metrics["composer"]<=width+1 and metrics["header"]<=width+1 and metrics["center"]<=min(width,680)+1,"mobile width "+str(width)+" remains contained: "+str(metrics))
+                    check(metrics["tableScroll"]>metrics["tableWidth"] and metrics["codeScroll"]>metrics["codeWidth"],"wide table and code scroll inside response")
+                mp.set_viewport_size({"width":390,"height":844})
+                mp.evaluate("(txt)=>openResearch({full:txt,title:'Prueba visual',partial:false},null)",wide)
+                check(mp.evaluate("""() => {const d=document.getElementById('research-dialog'),t=d.querySelector('.answer-table-scroll');return d.open&&d.getBoundingClientRect().width<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1&&t.scrollWidth>t.clientWidth;}"""),"mobile research dialog contains wide content")
+                mobile.close()
+                check(counts==before,"responsive rendering does not make provider calls")
+                check(page.evaluate("""() => {const e=append('assistant','Prueba de anchura');const c=document.querySelector('.center');const ok=c.getBoundingClientRect().width<=680.5&&document.documentElement.scrollWidth<=innerWidth+1;e.remove();return ok;}"""),"desktop chat retains centered reading column")
             # Delivery and depth are independent. Explicit delegation works; correction cancels and still answers.
             scenario="delegation";page.locator("button.send:not([disabled])").wait_for(timeout=20000)
             page.locator("#message").fill("Déjalo trabajando mientras salgo")
