@@ -1,5 +1,8 @@
 name: Deploy Straipy SaaS to Hostinger
 on:
+  push:
+    branches:
+      - feature/straipy-saas-mvp-20261214
   workflow_dispatch:
     inputs:
       confirm:
@@ -13,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/feature/straipy-saas-mvp-20261214' && inputs.confirm == 'DEPLOY-SAAS'
+    if: github.ref == 'refs/heads/feature/straipy-saas-mvp-20261214' && (github.event_name == 'push' || inputs.confirm == 'DEPLOY-SAAS')
     runs-on: ubuntu-latest
     environment: straipy-saas
     steps:
