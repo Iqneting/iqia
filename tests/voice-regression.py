@@ -23,6 +23,9 @@ checks={
  "PDF progress watcher": "watchPdf(voiceLiveBubble,data.pdf_job" in page,
  "memory scoped to user": "company_id=? AND user_id=?" in memory,
  "personalization memory": "quiero que (?:me hables|te comportes" in memory,
+ "voice uses persistent learning engine": "iqia_learning_relevant($db,$cid,$uid,$query" in memory and "iqia_learning_relevant($db,$cid,$uid,$query" in (root/"voice-memory.php").read_text(),
+ "realtime context uses shared learning": "iqia_learning_relevant($db,$cid,$uid,'',6,false)" in session,
+ "generic debt recall": "$debtIntent" in (root/"voice-memory.php").read_text(),
  "transcript persistence": "voiceSave('user'" in page and "voiceSave('assistant'" in page,
  "voice session cleanup": "voicePendingAnnouncements=[]" in page and "voiceStream?.getTracks()" in page,
 }
