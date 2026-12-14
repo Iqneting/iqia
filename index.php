@@ -379,7 +379,7 @@ callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
 
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
-let voiceDisconnectTimer=null,voiceRecoveryAttempts=0,voiceAudioLastPlay=0;
+let voiceDisconnectTimer=null,voiceRecoveryAttempts=0,voiceAudioLastPlay=0,voiceAbortController=new AbortController();
 function voiceClearDisconnect(){if(voiceDisconnectTimer!==null){clearTimeout(voiceDisconnectTimer);voiceDisconnectTimer=null;}}
 
 const voiceResult=document.getElementById('voice-result'),voiceResultTitle=document.getElementById('voice-result-title'),voiceResultStatus=document.getElementById('voice-result-status'),voiceResultBody=document.getElementById('voice-result-body');
@@ -490,7 +490,7 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceGeneration++;voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
@@ -515,6 +515,12 @@ async function voiceStart(){
   if(generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return;}
   pc=new RTCPeerConnection();voiceConnection=pc;voiceStream=stream;
   audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.preload='auto';audio.setAttribute('playsinline','');audio.style.display='none';document.body.appendChild(audio);voiceAudio=audio;
+  // Playback stalls can occur on mobile even when the WebRTC peer is connected.
+  audio.addEventListener('waiting',()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Recuperando sonido…';}});
+  audio.addEventListener('stalled',()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Recuperando sonido…';}});
+  audio.addEventListener('playing',()=>{if(generation===voiceGeneration&&voiceActive&&voiceSpeaking)callState.textContent='Straipy está hablando…';});
+  audio.addEventListener('pause',()=>{if(generation===voiceGeneration&&voiceActive&&audio.srcObject&&pc.connectionState==='connected')voiceResumeAudio();});
+  document.addEventListener('visibilitychange',()=>{if(generation===voiceGeneration&&voiceActive&&!document.hidden)voiceResumeAudio();},{signal:voiceAbortController.signal});
   pc.ontrack=event=>{if(generation!==voiceGeneration)return;audio.srcObject=event.streams[0];voiceResumeAudio();};
   function voiceResumeAudio(){
    if(generation!==voiceGeneration||!audio?.srcObject)return;
@@ -530,8 +536,8 @@ async function voiceStart(){
   pc.onconnectionstatechange=()=>{
    if(generation!==voiceGeneration)return;
    const state=pc.connectionState;
-   if(state==='connected'){voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent='Llamada activa · Te escucho';return;}
-   if(state==='disconnected'){callState.textContent='Reconectando audio…';voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
+   if(state==='connected'){voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'Llamada activa · Te escucho';return;}
+   if(state==='disconnected'){callState.textContent='Reconectando audio…';voiceClearDisconnect();try{pc.restartIce();}catch(_){}voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
    if(state==='failed'){callState.textContent='Restableciendo conexión…';voiceRecoveryAttempts++;try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},20000);return;}
    if(state==='closed')voiceStop();
   };
