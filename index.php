@@ -362,9 +362,34 @@ callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
 
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
+let voiceSaveQueue=Promise.resolve(),voiceSessionId='',voiceSeenEvents=new Set(),voiceSaveFailures=0;
+function voiceMemoryRequest(action,extra){
+ return fetch('voice-memory.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action,...extra})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Error de memoria');return d;});
+}
+function voiceSave(role,text,itemId){
+ const value=String(text||'').trim();if(!value)return;
+ const key=voiceSessionId+'_'+role+'_'+String(itemId||crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,65);
+ if(voiceSeenEvents.has(key))return;voiceSeenEvents.add(key);
+ voiceSaveQueue=voiceSaveQueue.then(async()=>{
+  let data;
+  try{data=await voiceMemoryRequest('save',{role,text:value,event_id:key});}
+  catch(e){await new Promise(resolve=>setTimeout(resolve,500));data=await voiceMemoryRequest('save',{role,text:value,event_id:key});}
+  if(data.ok&&!data.duplicate)append(role,value);
+ }).catch(e=>{voiceSaveFailures++;console.warn('Voice memory save failed:',e.message);notice.textContent='Una parte de la llamada no se pudo guardar. Revisa la conexión.';});
+}
+async function voiceRecall(callId,query){
+ let result;
+ try{result=await voiceMemoryRequest('recall',{query:String(query||'').slice(0,600)});}
+ catch(e){result={error:'No se pudo consultar la memoria: '+e.message};}
+ if(voiceChannel?.readyState!=='open')return;
+ voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(result)}}));
+ voiceChannel.send(JSON.stringify({type:'response.create'}));
+}
+
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
  voiceGeneration++;voiceActive=false;voiceSpeaking=false;callHide();
+ if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
  try{voiceChannel?.close();}catch(_){}
@@ -377,7 +402,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -395,6 +420,12 @@ async function voiceStart(){
   dc.onmessage=event=>{
    try{
     const data=JSON.parse(event.data);
+    if(data.type==='conversation.item.input_audio_transcription.completed'&&data.transcript)voiceSave('user',data.transcript,data.item_id||data.event_id);
+    if((data.type==='response.output_audio_transcript.done'||data.type==='response.audio_transcript.done')&&data.transcript)voiceSave('assistant',data.transcript,data.item_id||data.event_id);
+    if(data.type==='response.function_call_arguments.done'&&data.name==='recall_memory'&&data.call_id){
+     let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}
+     voiceRecall(data.call_id,args.query||'');
+    }
     if(data.type==='error')callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
     if(data.type==='input_audio_buffer.speech_started'){callState.textContent='Te escucho…';callScreen.classList.remove('speaking');}
     if(data.type==='response.created'){callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
