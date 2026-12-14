@@ -16,11 +16,19 @@ try {
  $db=iqia_db();
  $q=$db->prepare('SELECT id FROM iqia_users WHERE id=? AND company_id=?');$q->execute([$uid,$cid]);
  if(!$q->fetchColumn())voice_json(['error'=>'Acceso no autorizado'],403);
+ $db->exec("CREATE TABLE IF NOT EXISTS iqia_voice_facts(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,company_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,source_message_id BIGINT UNSIGNED NOT NULL,subject VARCHAR(160) NOT NULL,predicate VARCHAR(80) NOT NULL,amount DECIMAL(16,2) NULL,currency CHAR(3) NOT NULL DEFAULT 'MXN',statement TEXT NOT NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE KEY uniq_source(source_message_id,predicate),INDEX lookup_fact(company_id,user_id,subject,predicate)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
  $action=$body['action']??'';
  if($action==='recall'){
   $query=trim((string)($body['query']??''));
   if($query===''||strlen($query)>600)voice_json(['error'=>'Consulta inválida'],400);
   $terms=iqia_retrieval_terms($query,8);
+  $facts=[];$names=array_values(array_filter($terms,static fn($term)=>mb_strlen($term,'UTF-8')>=4));
+  if($names){
+   $parts=implode(' OR ',array_fill(0,count($names),'subject LIKE ?'));
+   $q=$db->prepare("SELECT subject,predicate,amount,currency,statement,created_at FROM iqia_voice_facts WHERE company_id=? AND user_id=? AND (".$parts.") ORDER BY id DESC LIMIT 30");
+   $params=[$cid,$uid];foreach($names as $name)$params[]='%'.$name.'%';$q->execute($params);$facts=$q->fetchAll(PDO::FETCH_ASSOC);
+  }
+
   $rows=[];
   if($terms){
    $where=implode(' OR ',array_fill(0,count($terms),'m.content LIKE ?'));
@@ -28,7 +36,7 @@ try {
    $q=$db->prepare($sql);$params=[$cid,$uid];foreach($terms as $term)$params[]='%'.$term.'%';$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
   }
   $mem=iqia_memory_context($db,$cid,$uid,$query,12,true);
-  voice_json(['items'=>$rows,'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
+  voice_json(['facts'=>$facts,'items'=>$rows,'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
  }
  if($action!=='save')voice_json(['error'=>'Acción inválida'],400);
  $role=$body['role']??'';$content=trim((string)($body['text']??''));$event=(string)($body['event_id']??'');
@@ -41,6 +49,15 @@ try {
  if(!$conv){$q=$db->prepare('INSERT INTO iqia_conversations(company_id,user_id) VALUES (?,?)');$q->execute([$cid,$uid]);$conv=(int)$db->lastInsertId();}
  $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'voice',?)");$q->execute([$cid,$conv,$role,$content]);$mid=(int)$db->lastInsertId();
  $q=$db->prepare('UPDATE iqia_voice_events SET message_id=? WHERE company_id=? AND user_id=? AND event_id=?');$q->execute([$mid,$cid,$uid,$event]);
+ if($role==='user'&&preg_match('/\b([\p{L}][\p{L} .-]{1,75}?)\s+me\s+debe\s+(?:\$\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:pesos|mxn)?\b/iu',$content,$match)){
+  $subject=trim((string)$match[1]);$subject=preg_replace('/^.*?[.!?]\s*/u','',$subject);
+  $subject=preg_replace('/^(?:oye|recuerda que|te cuento que|por cierto|mira|que|y|pues)\s+/iu','',$subject);
+  if(mb_strlen($subject,'UTF-8')<=90&&mb_strlen($subject,'UTF-8')>=2){
+   $amount=(float)str_replace(',','',$match[2]);
+   $q=$db->prepare("INSERT IGNORE INTO iqia_voice_facts(company_id,user_id,source_message_id,subject,predicate,amount,currency,statement) VALUES (?,?,?,?,'me_debe',?,'MXN',?)");
+   $q->execute([$cid,$uid,$mid,$subject,$amount,$content]);
+  }
+ }
  if($role==='user'&&preg_match('/\\b(?:recuerda|acu[eé]rdate|guarda en (?:tu )?memoria|memoriza)\\b/iu',$content)){iqia_memory_capture($db,$cid,$uid,$mid,$content,true);}
  $db->commit();voice_json(['ok'=>true,'message_id'=>$mid]);
 } catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();error_log('iqia_voice_memory: '.$e->getMessage());voice_json(['error'=>'No se pudo guardar o consultar la memoria de voz'],500);}
