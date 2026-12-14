@@ -41,13 +41,15 @@ if($artifactId){
   $documentPlan=['legacy_pdf_pages'=>$pages];
   $source=implode("\\n",array_map(static fn($page)=>implode("\\n",array_column($page,'text')),$pages));
  }
- $chunks=[(string)$record['title']];
- foreach($documentPlan['pages'] as $page){
-  $chunks[]=(string)$page['heading'];$chunks[]=(string)$page['summary'];
-  foreach($page['cards'] as $card){$chunks[]=(string)$card['heading'];$chunks[]=(string)$card['body'];}
-  $chunks[]=(string)$page['takeaway'];
+ if(isset($documentPlan['pages'])){
+  $chunks=[(string)$record['title']];
+  foreach($documentPlan['pages'] as $page){
+   $chunks[]=(string)$page['heading'];$chunks[]=(string)$page['summary'];
+   foreach($page['cards'] as $card){$chunks[]=(string)$card['heading'];$chunks[]=(string)$card['body'];}
+   $chunks[]=(string)$page['takeaway'];
+  }
+  $source=implode("\n\n",$chunks);
  }
- $source=implode("\n\n",$chunks);
 }else{
  $q=iqia_db()->prepare("SELECT m.content FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.id=? AND m.company_id=? AND c.user_id=? AND m.role='assistant' LIMIT 1");
  $q->execute([$id,$cid,$uid]);$source=$q->fetchColumn();
