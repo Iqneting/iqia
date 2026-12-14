@@ -219,7 +219,7 @@ try {
         $payload=['model'=>$answerModel,'instructions'=>$instruction,'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'store'=>false,'max_output_tokens'=>$route['max_output_tokens']];
         // Reopen the latest generated PDF only for an explicit follow-up about a
         // document. Never mix tenants or conversations; never store binary in jobs.
-        if($generatedPdfCatalog && preg_match('/\\b(pdf|documento|archivo|word|docx|editar|modificar|convierte|convertir|p[aá]salo|d[aá]melo)\\b/iu',$msg)){
+        if($generatedPdfCatalog && preg_match('/\\b(pdf|documento|archivo|word|docx|editar|modificar|convierte|convertir|p[aá]salo|d[aá]melo|excel|xlsx|powerpoint|pptx|presentaci[oó]n|hoja de c[aá]lculo)\\b/iu',$msg)){
             $requestedPdfId=null;
             if(preg_match('/\\bPDF\\s*#?([1-9][0-9]*)\\b/iu',$msg,$pdfMatch))$requestedPdfId=(int)$pdfMatch[1];
             $pdfSql="SELECT a.id,a.title,a.pdf FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.company_id=a.company_id AND m.id=a.message_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=?";
