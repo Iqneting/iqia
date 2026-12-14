@@ -449,7 +449,7 @@ async function voiceRunTool(name,callId,args){
 }
 
 let voiceResponseBusy=false,voicePendingAnnouncements=[],voiceToolReplies=[],voiceUserSpeaking=false;
-let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0,voiceStallRecoveries=0;
+let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0,voiceStallRecoveries=0,voiceRecoveryPending=false;
 function voiceClearHealth(){if(voiceHealthTimer!==null){clearInterval(voiceHealthTimer);voiceHealthTimer=null;}}
 let voiceDiagnosticLast=new Map();
 function voiceDiagnostic(event){
@@ -508,7 +508,7 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceRecoveryPending=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
@@ -522,7 +522,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -577,23 +577,26 @@ async function voiceStart(){
     if(data.type==='error'){
      const code=String(data.error?.code||'');voiceErrorCount++;voiceDiagnostic('provider_error');
      if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}
-     else if(code==='response_cancel_not_active'){voiceResponseBusy=false;voiceLastEventAt=Date.now();if(voiceToolReplies.length)voiceSendNextResponse();}
+     else if(code==='response_cancel_not_active'){voiceResponseBusy=false;voiceLastEventAt=Date.now();if(voiceRecoveryPending){voiceRecoveryPending=false;voiceResponseBusy=true;try{voiceChannel.send(JSON.stringify({type:'response.create'}));}catch(e){voiceResponseBusy=false;}}else if(voiceToolReplies.length)voiceSendNextResponse();}
      else if(code==='invalid_request_error'||code==='server_error'){voiceResponseBusy=false;voiceToolReplies=[];}
      callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
      console.warn('Realtime error',code,data.error?.message);
     }
     if(data.type==='input_audio_buffer.speech_started'){voiceUserSpeaking=true;voiceLastTurnAt=Date.now();if(!voiceResponseBusy&&!voiceSpeaking)callState.textContent='Te escucho…';}
     if(data.type==='input_audio_buffer.speech_stopped'||data.type==='input_audio_buffer.committed'){voiceUserSpeaking=false;voiceLastTurnAt=Date.now();}
-    if(data.type==='response.created'){voiceToolReplies=[];voiceStallRecoveries=0;}
+    if(data.type==='response.created'){voiceToolReplies=[];voiceStallRecoveries=0;voiceRecoveryPending=false;}
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
     if(data.type==='response.done'){
+     const shouldRecover=voiceRecoveryPending;voiceRecoveryPending=false;
      voiceResponseBusy=false;voiceLastTurnAt=Date.now();
      if(data.response?.status==='failed')voiceDiagnostic('response_failed');
      if(data.response?.status==='failed')console.warn('Realtime response failed',data.response.status_details);
      if(!voiceSpeaking){
       callState.textContent='Llamada activa · Te escucho';
       callScreen.classList.remove('speaking');
-      voiceSendNextResponse();
+      if(shouldRecover&&!voiceUserSpeaking&&voiceChannel?.readyState==='open'){
+       voiceResponseBusy=true;try{voiceChannel.send(JSON.stringify({type:'response.create'}));voiceDiagnostic('response_recovery_resumed');}catch(e){voiceResponseBusy=false;console.warn('Recovery response',e);}
+      }else voiceSendNextResponse();
      }
     }
     if(data.type==='output_audio_buffer.started'){
@@ -629,7 +632,7 @@ async function voiceStart(){
      callState.textContent='La conversación dejó de responder. Finaliza y vuelve a iniciar la llamada.';
      return;
     }
-    voiceStallRecoveries++;voiceLastEventAt=Date.now();
+    voiceStallRecoveries++;voiceRecoveryPending=true;voiceLastEventAt=Date.now();
     callState.textContent='Restableciendo conversación…';
     // Ask the provider to cancel only if a response is actually active; the next
     // response is requested after its done event. Never discard pending tool output.
