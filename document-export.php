@@ -72,15 +72,38 @@ if($format==='docx'){
    }
   }
  }elseif($documentPlan){
+  // Reconstruct editable Word layout from the SAME retained design plan as the PDF.
+  // Do not re-prompt a model or regenerate the original PDF artifact.
+  $palette=(string)($documentPlan['palette']??'editorial');
+  $colors=['editorial'=>['17253D','2B6F85','EDF3F5'],'warm'=>['49342D','B56B45','FAF0E7'],'tech'=>['14243C','1678B8','EAF4FB'],'luxury'=>['292335','9C8053','F7F2E9']];
+  [$dark,$accent,$soft]=$colors[$palette]??$colors['editorial'];
+  $pStyle=static fn(int $after=100):string=>'<w:pPr><w:spacing w:after="'.$after.'"/></w:pPr>';
+  $run=static function(string $value,int $size=20,bool $bold=false,string $color='26354A')use($esc):string{
+   return '<w:r><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/><w:color w:val="'.$color.'"/><w:sz w:val="'.$size.'"/>'.($bold?'<w:b/>':'').'</w:rPr><w:t xml:space="preserve">'.$esc($value).'</w:t></w:r>';
+  };
+  $paragraphs.='<w:p>'.$pStyle(260).$run((string)($documentPlan['title']??$record['title']),36,true,$dark).'</w:p>';
   foreach($documentPlan['pages'] as $pageIndex=>$page){
    if($pageIndex>0)$paragraphs.='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-   foreach(array_merge([['heading'=>$page['heading'],'body'=>$page['summary']]],$page['cards'],[['heading'=>'Conclusión','body'=>$page['takeaway']]]) as $section){
-    $paragraphs.='<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>'.$esc((string)$section['heading']).'</w:t></w:r></w:p>';
-    $paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc((string)$section['body']).'</w:t></w:r></w:p>';
+   $paragraphs.='<w:p><w:pPr><w:shd w:fill="'.$dark.'"/><w:spacing w:before="120" w:after="180"/></w:pPr>'.$run((string)($page['heading']??''),30,true,'FFFFFF').'</w:p>';
+   $paragraphs.='<w:p>'.$pStyle(180).$run((string)($page['summary']??''),21,false,$dark).'</w:p>';
+   foreach(($page['cards']??[]) as $card){
+    $paragraphs.='<w:p><w:pPr><w:shd w:fill="'.$soft.'"/><w:spacing w:before="130" w:after="60"/><w:keepNext/></w:pPr>'.$run((string)($card['heading']??''),23,true,$accent).'</w:p>';
+    $paragraphs.='<w:p><w:pPr><w:shd w:fill="'.$soft.'"/><w:spacing w:after="180"/></w:pPr>'.$run((string)($card['body']??''),19,false,$dark).'</w:p>';
    }
+   if(!empty($page['chart']['items'])&&($page['chart']['kind']??'')==='bar'){
+    $paragraphs.='<w:p>'.$pStyle(90).$run((string)($page['chart']['title']??'Gráfica'),23,true,$accent).'</w:p>';
+    $items=$page['chart']['items'];$max=0;
+    foreach($items as $item)$max=max($max,(float)($item['value']??0));
+    foreach($items as $item){
+     $value=(float)($item['value']??0);$blocks=$max>0?(int)round(18*max(0,$value)/$max):0;
+     $paragraphs.='<w:p>'.$pStyle(50).$run((string)($item['label']??'').': '.(string)($item['value']??0).' '.(string)($page['chart']['unit']??''),18,false,$dark).$run(' '.str_repeat('▮',$blocks),18,true,$accent).'</w:p>';
+    }
+   }
+   $paragraphs.='<w:p><w:pPr><w:shd w:fill="'.$soft.'"/><w:spacing w:before="140" w:after="100"/></w:pPr>'.$run('Conclusión  ',20,true,$accent).$run((string)($page['takeaway']??''),19,false,$dark).'</w:p>';
+   $paragraphs.='<w:p>'.$pStyle(80).$run('Página '.($pageIndex+1).' de '.count($documentPlan['pages']),15,false,'777777').'</w:p>';
   }
  }else foreach($lines as $line)$paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc($line).'</w:t></w:r></w:p>';
- $files['word/document.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'.$paragraphs.'<w:sectPr/></w:body></w:document>';
+ $files['word/document.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'.$paragraphs.'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850"/></w:sectPr></w:body></w:document>';
  $types='<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
  $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
 }elseif($format==='xlsx'){
