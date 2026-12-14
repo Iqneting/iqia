@@ -41,7 +41,7 @@ if($artifactId){
   }
   if(!$pages){http_response_code(422);exit('Este PDF histórico no conserva los datos necesarios para una conversión editable fiel. Regenera el PDF para exportarlo a Word.');}
   $documentPlan=['legacy_pdf_pages'=>$pages];
-  $source=implode("\\n",array_map(static fn($page)=>implode("\\n",array_column($page,'text')),$pages));
+  $source=implode("\n",array_map(static fn($page)=>implode("\n",array_column($page,'text')),$pages));
  }
  if(isset($documentPlan['pages'])){
   $chunks=[(string)$record['title']];
@@ -68,7 +68,7 @@ if($format==='docx'){
    if($pageIndex>0)$paragraphs.='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
    foreach($page as $part){
     $size=max(8,min(26,(int)round($part['size'])));
-    $paragraphs.='<w:p><w:pPr><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:sz w:val="'.($size*2).'"/>'.($size>=13?'<w:b/>':'').'</w:rPr><w:t xml:space="preserve">'.$esc($part['text']).'</w:t></w:r></w:p>';
+    $paragraphs.='<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="'.($size*2).'"/>'.($size>=13?'<w:b/>':'').'</w:rPr><w:t xml:space="preserve">'.$esc($part['text']).'</w:t></w:r></w:p>';
    }
   }
  }elseif($documentPlan){
