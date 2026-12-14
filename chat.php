@@ -87,6 +87,17 @@ try {
         $catalog=iqia_attachment_catalog($db,$cid,$uid,$conv,$msg);
         $catalog=array_column($catalog,null,'id');
         foreach($attached as $r)$catalog[$r['id']]=['id'=>$r['id'],'filename'=>$r['filename'],'mime'=>$r['mime'],'analysis'=>iqia_clip((string)$r['analysis'],4000),'current'=>true];
+        // Include generated PDFs in the planner catalog as references, not uploads.
+        // The PDF blob is loaded later only after a document follow-up.
+        foreach($generatedPdfCatalog as $generatedPdf){
+            $catalog['generated-pdf-'.(int)$generatedPdf['id']]=[
+                'id'=>'generated-pdf-'.(int)$generatedPdf['id'],
+                'filename'=>(string)$generatedPdf['title'].'.pdf',
+                'mime'=>'application/pdf',
+                'analysis'=>'Documento generado anteriormente en esta conversación; '.(int)$generatedPdf['page_count'].' páginas. Recuperable desde almacenamiento privado.',
+                'current'=>false
+            ];
+        }
         $catalog=array_values($catalog);
         $activeJobs=iqia_active_work($db,$cid,$uid,$conv);
         $plan=iqia_core_plan($key,$model,$msg,$history,$route,null,$catalog,$activeJobs);
