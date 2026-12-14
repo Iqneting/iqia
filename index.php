@@ -397,8 +397,7 @@ function voiceShowResult(title,status,content){voiceRestoreResult();voiceLiveBub
 }
 function voiceToolOutput(callId,output){
  if(voiceChannel?.readyState!=='open')return;
- voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}}));
- voiceChannel.send(JSON.stringify({type:'response.create'}));
+ voiceQueueToolResult(callId,output);
 }
 async function voiceRunTool(name,callId,args){
  const isPdf=name==='create_pdf',query=String(isPdf?args.request:args.query||'').trim();
@@ -449,13 +448,26 @@ async function voiceRunTool(name,callId,args){
  }catch(e){voiceResultStatus.textContent='No se pudo completar';voiceResultBody.textContent=e.message;voiceToolOutput(callId,{status:'error',error:e.message});}
 }
 
-let voiceResponseBusy=false,voicePendingAnnouncements=[];
+let voiceResponseBusy=false,voicePendingAnnouncements=[],voiceToolReplies=[],voiceUserSpeaking=false;
+let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0;
+function voiceClearHealth(){if(voiceHealthTimer!==null){clearInterval(voiceHealthTimer);voiceHealthTimer=null;}}
+function voiceSendNextResponse(){
+ if(!voiceActive||voiceChannel?.readyState!=='open'||voiceResponseBusy||voiceSpeaking||voiceUserSpeaking)return;
+ if(voiceToolReplies.length){voiceResponseBusy=true;try{voiceChannel.send(JSON.stringify({type:'response.create'}));}catch(e){voiceResponseBusy=false;console.warn('Voice tool response',e);}return;}
+ voiceFlushAnnouncements();
+}
+function voiceQueueToolResult(callId,output){
+ if(voiceChannel?.readyState!=='open'||!voiceActive)return;
+ try{voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}}));voiceToolReplies.push(callId);voiceSendNextResponse();}
+ catch(e){console.warn('Voice tool result',e);}
+}
+
 function voiceNotifyJobDone(jobId){
  const message='Notificación automática del sistema: el documento PDF con identificador '+Number(jobId)+' terminó de generarse y está listo para descargar en el chat. Informa al usuario de forma natural y muy breve. No atribuyas este mensaje al usuario.';
  voicePendingAnnouncements.push({session:voiceSessionId,generation:voiceGeneration,message});voiceFlushAnnouncements();
 }
 function voiceFlushAnnouncements(){
- if(voiceResponseBusy||voiceSpeaking||voiceChannel?.readyState!=='open'||!voiceActive)return;
+ if(voiceResponseBusy||voiceSpeaking||voiceUserSpeaking||voiceToolReplies.length||voiceChannel?.readyState!=='open'||!voiceActive)return;
  const item=voicePendingAnnouncements.shift();if(!item)return;
  if(item.session!==voiceSessionId||item.generation!==voiceGeneration){voiceFlushAnnouncements();return;}
  voiceResponseBusy=true;
@@ -484,13 +496,12 @@ async function voiceRecall(callId,query){
  try{result=await voiceMemoryRequest('recall',{query:String(query||'').slice(0,600)});}
  catch(e){result={error:'No se pudo consultar la memoria: '+e.message};}
  if(voiceChannel?.readyState!=='open')return;
- voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(result)}}));
- voiceChannel.send(JSON.stringify({type:'response.create'}));
+ voiceQueueToolResult(callId,result);
 }
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
@@ -504,7 +515,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -555,15 +566,26 @@ async function voiceStart(){
      let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}
      voiceRecall(data.call_id,args.query||'');
     }
-    if(data.type==='error'){const code=String(data.error?.code||'');if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');console.warn('Realtime error',code,data.error?.message);}
-    if(data.type==='input_audio_buffer.speech_started'&&!voiceResponseBusy&&!voiceSpeaking){callState.textContent='Te escucho…';}
+    voiceLastEventAt=Date.now();
+    if(data.type==='error'){
+     const code=String(data.error?.code||'');voiceErrorCount++;
+     if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}
+     else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}
+     else if(code==='invalid_request_error'||code==='server_error'){voiceResponseBusy=false;voiceToolReplies=[];}
+     callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
+     console.warn('Realtime error',code,data.error?.message);
+    }
+    if(data.type==='input_audio_buffer.speech_started'){voiceUserSpeaking=true;voiceLastTurnAt=Date.now();if(!voiceResponseBusy&&!voiceSpeaking)callState.textContent='Te escucho…';}
+    if(data.type==='input_audio_buffer.speech_stopped'||data.type==='input_audio_buffer.committed'){voiceUserSpeaking=false;voiceLastTurnAt=Date.now();}
+    if(data.type==='response.created'){voiceToolReplies=[];}
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
     if(data.type==='response.done'){
-     voiceResponseBusy=false;
+     voiceResponseBusy=false;voiceLastTurnAt=Date.now();
+     if(data.response?.status==='failed')console.warn('Realtime response failed',data.response.status_details);
      if(!voiceSpeaking){
       callState.textContent='Llamada activa · Te escucho';
       callScreen.classList.remove('speaking');
-      voiceFlushAnnouncements();
+      voiceSendNextResponse();
      }
     }
     if(data.type==='output_audio_buffer.started'){
@@ -575,7 +597,7 @@ async function voiceStart(){
     if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){
      voiceSpeaking=false;
      callScreen.classList.remove('speaking');
-     if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}
+     if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceSendNextResponse();}
     }
    }catch(_){}
   };
@@ -584,7 +606,20 @@ async function voiceStart(){
   if(!answer.ok)throw Error('El proveedor rechazó la conexión de audio ('+answer.status+').');
   await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
   if(generation!==voiceGeneration){voiceStop();return;}
-  voiceActive=true;callConnected();callState.textContent='Llamada activa · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
+  voiceActive=true;
+  voiceClearHealth();
+  voiceHealthTimer=setInterval(()=>{
+   if(generation!==voiceGeneration||!voiceActive)return;
+   if(pc.connectionState==='connected'&&audio?.paused&&audio.srcObject)voiceResumeAudio();
+   if(voiceChannel?.readyState!=='open'){callState.textContent='Canal de conversación desconectado';return;}
+   // Recover a stale response lifecycle only when there is no incoming audio or active speech.
+   if(voiceResponseBusy&&!voiceSpeaking&&!voiceUserSpeaking&&Date.now()-voiceLastEventAt>18000){
+    console.warn('Realtime stalled response',{connection:pc.connectionState,channel:voiceChannel.readyState,errors:voiceErrorCount});
+    voiceResponseBusy=false;voiceToolReplies=[];callState.textContent='Restableciendo conversación…';
+    voiceSendNextResponse();
+   }
+  },4000);
+  callConnected();callState.textContent='Llamada activa · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
   voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
   notice.textContent='Llamada real activa · Te escucho';
  }catch(error){
