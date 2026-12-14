@@ -14,9 +14,11 @@ for js in scripts:
         subprocess.run(["node","--check",f.name],check=True)
 checks={
  "no VAD response interruption": "'interrupt_response'=>false" in session,
- "long speech pause tolerance": "'silence_duration_ms'=>1900" in session,
+ "balanced speech pause tolerance": "'silence_duration_ms'=>1200" in session,
  "microphone echo/noise control": all(k in page for k in ("echoCancellation:true","noiseSuppression:true","autoGainControl:true")),
  "audio recovery": all(k in page for k in ("restartIce()","voiceResumeAudio()","visibilitychange")),
+ "queued tool response lifecycle": all(k in page for k in ("voiceQueueToolResult","voiceSendNextResponse","voiceToolReplies","voiceUserSpeaking")),
+ "mobile audio health monitor": all(k in page for k in ("voiceHealthTimer","voiceLastEventAt","voiceResumeAudio()")),
  "voice response lifecycle": all(k in page for k in ("response.created","response.done","output_audio_buffer.started","output_audio_buffer.stopped")),
  "no audio announcement collision": "voiceResponseBusy||voiceSpeaking||voiceChannel" in page,
  "PDF completion voice notification": "voiceNotifyJobDone(voiceJobId)" in page,
