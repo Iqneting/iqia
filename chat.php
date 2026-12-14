@@ -74,10 +74,23 @@ try {
         $attached=iqia_attachment_load($db,$cid,$uid,$uploadIds,$conv);
         if($attached&&$stream)iqia_emit(['type'=>'stage','text'=>'Analizando archivos adjuntos']);
         foreach($attached as &$r)$r=iqia_attachment_analyze($db,$cid,$uid,$key,$model,$r);unset($r);
+        // Generated PDFs are persisted separately from uploaded attachments. Surface their
+        // existence to the planner without loading binary content into the token context.
+        $generatedPdfCatalog=[];
+        try {
+            $qPdf=$db->prepare("SELECT a.id,a.title,a.page_count FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.id=a.message_id AND m.company_id=a.company_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=? ORDER BY a.id DESC LIMIT 8");
+            $qPdf->execute([$cid,$uid,$conv]);
+            $generatedPdfCatalog=$qPdf->fetchAll(PDO::FETCH_ASSOC);
+        } catch(PDOException $pdfError) {
+            if((int)($pdfError->errorInfo[1]??0)!==1146)throw $pdfError;
+        }
         $catalog=iqia_attachment_catalog($db,$cid,$uid,$conv,$msg);
         $catalog=array_column($catalog,null,'id');
         foreach($attached as $r)$catalog[$r['id']]=['id'=>$r['id'],'filename'=>$r['filename'],'mime'=>$r['mime'],'analysis'=>iqia_clip((string)$r['analysis'],4000),'current'=>true];
         $catalog=array_values($catalog);
+        foreach($generatedPdfCatalog as $pdfRow){
+            $catalog[]=['id'=>'pdf:'.(int)$pdfRow['id'],'filename'=>(string)$pdfRow['title'].'.pdf','mime'=>'application/pdf','analysis'=>'PDF generado y guardado en esta conversación; '.(int)$pdfRow['page_count'].' páginas. Referencia de documento generado, no adjunto cargado.','current'=>false];
+        }
         $activeJobs=iqia_active_work($db,$cid,$uid,$conv);
         $plan=iqia_core_plan($key,$model,$msg,$history,$route,null,$catalog,$activeJobs);
         if(empty($plan['semantic']))throw new RuntimeException('semantic_plan_unavailable');
