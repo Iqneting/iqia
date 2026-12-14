@@ -58,6 +58,6 @@ try {
    $q->execute([$cid,$uid,$mid,$subject,$amount,$content]);
   }
  }
- if($role==='user'&&preg_match('/\\b(?:recuerda|acu[eé]rdate|guarda en (?:tu )?memoria|memoriza)\\b/iu',$content)){iqia_memory_capture($db,$cid,$uid,$mid,$content,true);}
+ if($role==='user'&&preg_match('/\\b(?:recuerda|acu[eé]rdate|guarda en (?:tu )?memoria|memoriza|quiero que (?:me hables|te comportes|seas|tu personalidad sea|te llames)|(?:a partir de ahora|de ahora en adelante) (?:háblame|quiero que|llámate)|prefiero que (?:me hables|respondas|seas)|tu nombre (?:será|es)|te vas a llamar)\\b/iu',$content)){iqia_memory_capture($db,$cid,$uid,$mid,$content,true);}
  $db->commit();voice_json(['ok'=>true,'message_id'=>$mid]);
 } catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();error_log('iqia_voice_memory: '.$e->getMessage());voice_json(['error'=>'No se pudo guardar o consultar la memoria de voz'],500);}
