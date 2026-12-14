@@ -43,8 +43,10 @@ try {
    $sql="SELECT m.role,LEFT(m.content,1200) AS content,m.created_at FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.company_id=? AND c.user_id=? AND (".$where.") ORDER BY m.id DESC LIMIT 35";
    $q=$db->prepare($sql);$params=[$cid,$uid];foreach($terms as $term)$params[]='%'.$term.'%';$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
   }
+  // Share the existing persistent learning engine with text chat; no new model request.
   $mem=iqia_memory_context($db,$cid,$uid,$query,8,true);
-  voice_json(['facts'=>$facts,'items'=>array_slice($rows,0,18),'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
+  $knowledge=[];try{$knowledge=iqia_learning_relevant($db,$cid,$uid,$query,10,true);}catch(Throwable $e){error_log('Voice learning retrieval: '.$e->getMessage());}
+  voice_json(['facts'=>array_slice($facts,0,25),'items'=>array_slice($rows,0,12),'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem),'knowledge'=>array_map(static fn($k)=>['key'=>$k['fact_key'],'fact'=>$k['fact'],'state'=>$k['state']],$knowledge)]);
  }
  if($action!=='save')voice_json(['error'=>'Acción inválida'],400);
  $role=$body['role']??'';$content=trim((string)($body['text']??''));$event=(string)($body['event_id']??'');
