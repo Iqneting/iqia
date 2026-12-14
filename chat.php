@@ -87,18 +87,7 @@ try {
         $catalog=iqia_attachment_catalog($db,$cid,$uid,$conv,$msg);
         $catalog=array_column($catalog,null,'id');
         foreach($attached as $r)$catalog[$r['id']]=['id'=>$r['id'],'filename'=>$r['filename'],'mime'=>$r['mime'],'analysis'=>iqia_clip((string)$r['analysis'],4000),'current'=>true];
-        // Include generated PDFs in the planner catalog as references, not uploads.
-        // The PDF blob is loaded later only after a document follow-up.
-        foreach($generatedPdfCatalog as $generatedPdf){
-            $catalog['generated-pdf-'.(int)$generatedPdf['id']]=[
-                'id'=>'generated-pdf-'.(int)$generatedPdf['id'],
-                'filename'=>(string)$generatedPdf['title'].'.pdf',
-                'mime'=>'application/pdf',
-                'analysis'=>'Documento generado anteriormente en esta conversación; '.(int)$generatedPdf['page_count'].' páginas. Recuperable desde almacenamiento privado.',
-                'current'=>false
-            ];
-        }
-        $catalog=array_values($catalog);
+        // Keep generated PDF metadata separate from uploaded attachment IDs.\n        // Synthetic IDs here were interpreted as upload references by the planner.\n        $catalog=array_values($catalog);
         $activeJobs=iqia_active_work($db,$cid,$uid,$conv);
         $plan=iqia_core_plan($key,$model,$msg,$history,$route,null,$catalog,$activeJobs);
         if(empty($plan['semantic']))throw new RuntimeException('semantic_plan_unavailable');
@@ -221,7 +210,7 @@ try {
         $payload=['model'=>$answerModel,'instructions'=>$instruction,'input'=>$input,'reasoning'=>['effort'=>$route['effort']],'store'=>false,'max_output_tokens'=>$route['max_output_tokens']];
         // Reopen the latest generated PDF only for an explicit follow-up about a
         // document. Never mix tenants or conversations; never store binary in jobs.
-        if($generatedPdfCatalog && preg_match('/\\b(pdf|documento|archivo|word|docx|editar|modificar|convierte|convertir|p[aá]salo|d[aá]melo|excel|xlsx|powerpoint|pptx|presentaci[oó]n|hoja de c[aá]lculo)\\b/iu',$msg)){
+        if($generatedPdfCatalog && $pdfSpec===null && preg_match('/\\b(word|docx|excel|xlsx|powerpoint|pptx|convierte|convertir|p[aá]salo|editar|modificar)\\b/iu',$msg)){
             $requestedPdfId=null;
             if(preg_match('/\\bPDF\\s*#?([1-9][0-9]*)\\b/iu',$msg,$pdfMatch))$requestedPdfId=(int)$pdfMatch[1];
             $pdfSql="SELECT a.id,a.title,a.pdf FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.company_id=a.company_id AND m.id=a.message_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=?";
