@@ -21,21 +21,23 @@ if($artifactId){
   // rather than returning a broken download or inventing document content.
   $pdf=(string)($record['pdf']??'');
   $pages=[];
-  if(preg_match_all('~/Type\\s*/Page\\b[^>]*?/Contents\\s+(\\d+)\\s+0\\s+R~s',$pdf,$pageRefs)){
-   foreach($pageRefs[1] as $ref){
-    $parts=[];
-    if(preg_match('~(?:^|\\n)'.preg_quote((string)$ref,'~').'\\s+0\\s+obj\\b(.*?)endobj~s',$pdf,$object)){
-     if(preg_match('~stream\\r?\\n(.*?)\\r?\\nendstream~s',$object[1],$stream)){
-      if(preg_match_all('~BT\\s+/F[12]\\s+([0-9.]+)\\s+Tf.*?\\(( (?:\\\\.|[^\\\\)])* )\\)\\s+Tj\\s+ET~sx',$stream[1],$matches,PREG_SET_ORDER)){
-       foreach($matches as $m){
-        $raw=preg_replace_callback('/\\\\([\\\\()])/',static fn($x)=>$x[1],$m[2]);
-        $parts[]=['text'=>iconv('Windows-1252','UTF-8//IGNORE',$raw)?:$raw,'size'=>(float)$m[1]];
-       }
-      }
-     }
+  $objects=[];
+  if(preg_match_all('~(?:^|\n)(\d+)\s+0\s+obj\b(.*?)\bendobj~s',$pdf,$found,PREG_SET_ORDER)){
+   foreach($found as $object)$objects[(int)$object[1]]=$object[2];
+  }
+  foreach($objects as $body){
+   if(!preg_match('~/Type\s*/Page\b~',$body)||!preg_match('~/Contents\s+(\d+)\s+0\s+R~',$body,$ref))continue;
+   $streamObject=$objects[(int)$ref[1]]??'';
+   if(!preg_match('~\bstream\r?\n(.*?)\bendstream~s',$streamObject,$stream))continue;
+   $parts=[];
+   if(preg_match_all('~BT\s+/F[12]\s+([0-9.]+)\s+Tf.*?\(((?:\\\\.|[^\\\\)])*)\)\s+Tj\s+ET~s',$stream[1],$matches,PREG_SET_ORDER)){
+    foreach($matches as $m){
+     $raw=preg_replace_callback('/\\\\([\\\\()])/',static fn($x)=>$x[1],$m[2]);
+     $decoded=function_exists('iconv')?iconv('Windows-1252','UTF-8//IGNORE',$raw):false;
+     $parts[]=['text'=>$decoded!==false?$decoded:$raw,'size'=>(float)$m[1]];
     }
-    if($parts)$pages[]=$parts;
    }
+   if($parts)$pages[]=$parts;
   }
   if(!$pages){http_response_code(422);exit('Este PDF histórico no conserva los datos necesarios para una conversión editable fiel. Regenera el PDF para exportarlo a Word.');}
   $documentPlan=['legacy_pdf_pages'=>$pages];
