@@ -20,7 +20,7 @@ checks={
  "queued tool response lifecycle": all(k in page for k in ("voiceQueueToolResult","voiceSendNextResponse","voiceToolReplies","voiceUserSpeaking")),
  "mobile audio health monitor": all(k in page for k in ("voiceHealthTimer","voiceLastEventAt","voiceResumeAudio()")),
  "voice response lifecycle": all(k in page for k in ("response.created","response.done","output_audio_buffer.started","output_audio_buffer.stopped")),
- "no audio announcement collision": "voiceResponseBusy||voiceSpeaking||voiceChannel" in page,
+ "no audio announcement collision": "voiceResponseBusy||voiceSpeaking||voiceUserSpeaking||voiceToolReplies.length" in page,
  "PDF completion voice notification": "voiceNotifyJobDone(voiceJobId)" in page,
  "PDF progress watcher": "watchPdf(voiceLiveBubble,data.pdf_job" in page,
  "memory scoped to user": "company_id=? AND user_id=?" in memory,
