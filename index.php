@@ -366,6 +366,9 @@ callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
 
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
+let voiceDisconnectTimer=null;
+function voiceClearDisconnect(){if(voiceDisconnectTimer!==null){clearTimeout(voiceDisconnectTimer);voiceDisconnectTimer=null;}}
+
 const voiceResult=document.getElementById('voice-result'),voiceResultTitle=document.getElementById('voice-result-title'),voiceResultStatus=document.getElementById('voice-result-status'),voiceResultBody=document.getElementById('voice-result-body');
 document.getElementById('voice-result-close').addEventListener('click',()=>{voiceResult.hidden=true;});
 function voiceShowResult(title,status,content){
@@ -419,7 +422,7 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceActive=false;voiceSpeaking=false;callHide();
+ voiceGeneration++;voiceActive=false;voiceSpeaking=false;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
@@ -444,8 +447,15 @@ async function voiceStart(){
   if(generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return;}
   pc=new RTCPeerConnection();voiceConnection=pc;voiceStream=stream;
   audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.style.display='none';document.body.appendChild(audio);voiceAudio=audio;
-  pc.ontrack=event=>{if(generation!==voiceGeneration)return;audio.srcObject=event.streams[0];audio.play().catch(()=>{notice.textContent='Toca la pantalla para activar el audio.';});};
-  pc.onconnectionstatechange=()=>{if(generation!==voiceGeneration)return;if(['failed','closed','disconnected'].includes(pc.connectionState)){voiceStop();notice.textContent='Llamada desconectada · Puedes volver a llamar';}};
+  pc.ontrack=event=>{if(generation!==voiceGeneration)return;audio.srcObject=event.streams[0];audio.play().catch(()=>{callState.textContent='Toca la pantalla para reactivar el sonido';});};
+  pc.onconnectionstatechange=()=>{
+   if(generation!==voiceGeneration)return;
+   const state=pc.connectionState;
+   if(state==='connected'){voiceClearDisconnect();if(voiceActive)callState.textContent='Llamada activa · Te escucho';return;}
+   if(state==='disconnected'){callState.textContent='Reconectando audio…';voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},15000);return;}
+   if(state==='failed'){callState.textContent='Restableciendo conexión…';try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},12000);return;}
+   if(state==='closed')voiceStop();
+  };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
   dc.onmessage=event=>{
@@ -478,6 +488,12 @@ async function voiceStart(){
  }
 }
 voiceButton.addEventListener('click',()=>{if(voiceActive){voiceStop();return;}if(!voiceButton.disabled)voiceStart();});
+document.addEventListener('visibilitychange',()=>{
+ if(!voiceActive||document.hidden)return;
+ if(voiceAudio?.paused)voiceAudio.play().catch(()=>{callState.textContent='Toca la pantalla para activar el audio';});
+ if(voiceConnection?.connectionState==='disconnected')callState.textContent='Reconectando audio…';
+});
+callScreen.addEventListener('pointerdown',()=>{if(voiceActive&&voiceAudio?.paused)voiceAudio.play().catch(()=>{});},{passive:true});
 window.addEventListener('pagehide',()=>{if(voiceActive)voiceStop();});
 
 load();
