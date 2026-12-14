@@ -90,7 +90,7 @@ function append(role,content,artifact=null,job=null,topic='',messageId=null){
     if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}
     else if(job)watchPdf(el,job,job.status!=='completed');
     else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);}
-    if(validId&&content)addOfficeExports(el,Number(messageId));
+
   }
   thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
 }
@@ -186,7 +186,7 @@ function addPdfCard(el,artifact){
  const card=workNode('div','work-card work-complete');
  card.append(workHeader('Documento terminado','Archivo guardado y listo para descargar',true));
  const file=workNode('div','work-file'),info=workNode('div','work-file-info');info.append(workNode('div','work-file-title',artifact.title),workNode('div','work-meta','PDF · '+artifact.pages+(artifact.pages===1?' página':' páginas')));file.append(workNode('div','work-file-icon','PDF'),info);
- const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);if(Number.isSafeInteger(Number(artifact.id))&&Number(artifact.id)>0){const word=workNode('a','work-download','Descargar Word editable');word.href='document-export.php?artifact_id='+encodeURIComponent(artifact.id)+'&format=docx';word.setAttribute('download','');card.append(word);}if(artifact.notice)card.append(workNode('div','work-warning',artifact.notice));el.append(card);
+ const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);if(artifact.notice)card.append(workNode('div','work-warning',artifact.notice));el.append(card);
 }
 const pdfWatchers=new Map();
 async function pdfCall(id,action=null){
@@ -324,7 +324,7 @@ form.addEventListener('submit',async e=>{
    if(d.type==='delta'){thinking.hidden=true;if(!bubble)bubble=append('assistant','');draft+=d.text;if(!paintPending){paintPending=true;requestAnimationFrame(()=>{paintPending=false;if(pending&&bubble){renderAnswer(bubble,draft);thread.scrollTop=thread.scrollHeight;}});}stage='Redactando respuesta';}
   },ids);
   if(files.length){sent.querySelector('.attachment-list')?.remove();showAttachmentHistory(sent,files.map(f=>({id:f.id,filename:f.file.name})));}for(const f of files)if(f.preview)URL.revokeObjectURL(f.preview);pendingFiles=[];drawAttachments();
-  thinking.hidden=true;if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);if(Number.isSafeInteger(Number(data.message_id))&&Number(data.message_id)>0)addOfficeExports(bubble,Number(data.message_id));}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
+  thinking.hidden=true;if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);if(data.office_export&&/^document-export\\.php\\?artifact_id=[1-9][0-9]*&format=docx$/.test(data.office_export.url||'')){const download=workNode('a','work-download',data.office_export.label||'Descargar Word');download.href=data.office_export.url;download.setAttribute('download','');bubble.append(download);}}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
   notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';/* No implicit paid maintenance from the UI. */
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=typed;showError(e);}
  finally{clearInterval(timer);thinking.hidden=true;thinking.remove();pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(!researchDialog.open)message.focus();}
