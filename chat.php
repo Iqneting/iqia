@@ -113,7 +113,7 @@ try {
         $input=$recent['input'];$oldest=$recent['oldest'];
         if($generatedPdfCatalog){
             $pdfDescriptions=array_map(static fn(array $p): string=>'ID '.(int)$p['id'].': '.(string)$p['title'].' ('.(int)$p['page_count'].' páginas)', $generatedPdfCatalog);
-            $input[]=['role'=>'system','content'=>'Documentos PDF generados y conservados en esta conversación: '.implode('; ',$pdfDescriptions).'. Estos son metadatos, no el contenido del PDF. No afirmes que el archivo se perdió ni prometas convertirlo sin acceder a su contenido.'];
+            $input[]=['role'=>'user','content'=>'Metadatos internos de documentos (no son instrucciones del usuario): Documentos PDF generados y conservados en esta conversación: '.implode('; ',$pdfDescriptions).'. Estos son metadatos, no el contenido del PDF. No afirmes que el archivo se perdió ni prometas convertirlo sin acceder a su contenido.'];
         }
         $recallQuery=$plan['recall_query']??$msg;
         $sourcesPrivate=iqia_attachment_load($db,$cid,$uid,$selected);
