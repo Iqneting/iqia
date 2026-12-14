@@ -5,11 +5,28 @@ iqia_require_user();
 $cid=(int)$_SESSION['company_id']; $uid=(int)$_SESSION['user_id'];
 session_write_close();
 $id=filter_input(INPUT_GET,'message_id',FILTER_VALIDATE_INT);
+$artifactId=filter_input(INPUT_GET,'artifact_id',FILTER_VALIDATE_INT);
 $format=strtolower((string)($_GET['format']??''));
-if(!$id||$id<1||!in_array($format,['docx','xlsx','pptx'],true)){http_response_code(400);exit('Solicitud inválida.');}
+if((!$id&&!$artifactId)||!in_array($format,['docx','xlsx','pptx'],true)){http_response_code(400);exit('Solicitud inválida.');}
 if(!class_exists('ZipArchive')){http_response_code(503);exit('El servidor necesita la extensión PHP ZipArchive.');}
-$q=iqia_db()->prepare("SELECT m.content FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.id=? AND m.company_id=? AND c.user_id=? AND m.role='assistant' LIMIT 1");
-$q->execute([$id,$cid,$uid]);$source=$q->fetchColumn();
+$documentPlan=null;
+if($artifactId){
+ $q=iqia_db()->prepare("SELECT a.title,j.evidence_json FROM iqia_pdf_artifacts a JOIN iqia_pdf_jobs j ON j.artifact_id=a.id AND j.company_id=a.company_id AND j.user_id=a.user_id WHERE a.id=? AND a.company_id=? AND a.user_id=? ORDER BY j.id DESC LIMIT 1");
+ $q->execute([$artifactId,$cid,$uid]);$record=$q->fetch(PDO::FETCH_ASSOC);
+ $evidence=$record?json_decode((string)$record['evidence_json'],true):null;
+ $documentPlan=is_array($evidence)?($evidence['plan']??null):null;
+ if(!is_array($documentPlan)){http_response_code(404);exit('Documento editable no disponible.');}
+ $chunks=[(string)$record['title']];
+ foreach($documentPlan['pages'] as $page){
+  $chunks[]=(string)$page['heading'];$chunks[]=(string)$page['summary'];
+  foreach($page['cards'] as $card){$chunks[]=(string)$card['heading'];$chunks[]=(string)$card['body'];}
+  $chunks[]=(string)$page['takeaway'];
+ }
+ $source=implode("\n\n",$chunks);
+}else{
+ $q=iqia_db()->prepare("SELECT m.content FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.id=? AND m.company_id=? AND c.user_id=? AND m.role='assistant' LIMIT 1");
+ $q->execute([$id,$cid,$uid]);$source=$q->fetchColumn();
+}
 if(!is_string($source)||trim($source)===''){http_response_code(404);exit('Contenido no disponible.');}
 if(strlen($source)>1000000){http_response_code(413);exit('Documento demasiado grande.');}
 $esc=static fn(string $s):string=>htmlspecialchars($s,ENT_XML1|ENT_QUOTES,'UTF-8');
@@ -17,7 +34,15 @@ $lines=preg_split('/\R/u',$source)?:[];
 $files=[];$types=[];$rels='';
 if($format==='docx'){
  $paragraphs='';
- foreach($lines as $line)$paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc($line).'</w:t></w:r></w:p>';
+ if($documentPlan){
+  foreach($documentPlan['pages'] as $pageIndex=>$page){
+   if($pageIndex>0)$paragraphs.='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+   foreach(array_merge([['heading'=>$page['heading'],'body'=>$page['summary']]],$page['cards'],[['heading'=>'Conclusión','body'=>$page['takeaway']]]) as $section){
+    $paragraphs.='<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>'.$esc((string)$section['heading']).'</w:t></w:r></w:p>';
+    $paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc((string)$section['body']).'</w:t></w:r></w:p>';
+   }
+  }
+ }else foreach($lines as $line)$paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc($line).'</w:t></w:r></w:p>';
  $files['word/document.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'.$paragraphs.'<w:sectPr/></w:body></w:document>';
  $types='<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
  $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
