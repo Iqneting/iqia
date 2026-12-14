@@ -1,0 +1,69 @@
+name: Deploy Straipy SaaS to Hostinger
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: straipy-saas-hostinger-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/feature/straipy-saas-mvp-20261214'
+    runs-on: ubuntu-latest
+    environment: straipy-hostinger
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: zip, pdo_mysql, pdo_sqlite, mbstring, dom
+      - name: Validate PHP and editable Word export
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+          bash tests/word-export-smoke.sh
+      - name: Check deployment credentials and target
+        env:
+          HOST: ${{ secrets.STRAIPY_SSH_HOST }}
+          USER: ${{ secrets.STRAIPY_SSH_USER }}
+          KEY: ${{ secrets.STRAIPY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STRAIPY_SSH_KNOWN_HOSTS }}
+          TARGET: ${{ vars.STRAIPY_REMOTE_PATH }}
+        run: |
+          set -euo pipefail
+          for value in HOST USER KEY KNOWN_HOSTS TARGET; do
+            test -n "${!value}" || { echo "::error::Missing ${value} deployment setting"; exit 1; }
+          done
+          case "$TARGET" in
+            */domains/adminestraipy.iqnetinglab.site/public_html|*/domains/adminestraipy.iqnetinglab.site/public_html/) ;;
+            *) echo "::error::Refusing to deploy outside adminestraipy.iqnetinglab.site/public_html"; exit 1 ;;
+          esac
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_straipy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_straipy ~/.ssh/known_hosts
+      - name: Publish application files (never delete remote files)
+        env:
+          HOST: ${{ secrets.STRAIPY_SSH_HOST }}
+          USER: ${{ secrets.STRAIPY_SSH_USER }}
+          PORT: ${{ vars.STRAIPY_SSH_PORT }}
+          TARGET: ${{ vars.STRAIPY_REMOTE_PATH }}
+        run: |
+          set -euo pipefail
+          PORT="${PORT:-65002}"
+          SSH="ssh -i $HOME/.ssh/id_straipy -p $PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          $SSH "$USER@$HOST" "test -d '$TARGET' && test -f '$TARGET/index.php'" || { echo "::error::Existing Straipy installation not found; deployment cancelled"; exit 1; }
+          rsync -az --checksum --no-perms --no-owner --no-group \
+            --exclude='/.git/' --exclude='/.github/' --exclude='/tests/' \
+            --exclude='/vendor/' --exclude='/node_modules/' \
+            --exclude='/.env' --exclude='/.env.*' --exclude='/config.php' \
+            --exclude='*.sqlite' --exclude='*.sqlite3' --exclude='*.db' \
+            --exclude='/uploads/' --exclude='/storage/' --exclude='/data/' \
+            -e "$SSH" ./ "$USER@$HOST:$TARGET/"
+          $SSH "$USER@$HOST" "php -l '$TARGET/index.php' && php -l '$TARGET/chat.php'"
+      - name: Confirm public endpoint
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 25 https://adminestraipy.iqnetinglab.site/)"
+          case "$status" in 200|302|303) echo "Straipy endpoint responding: $status" ;; *) echo "::error::Unexpected HTTP status $status"; exit 1 ;; esac
