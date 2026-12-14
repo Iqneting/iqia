@@ -18,6 +18,7 @@ checks={
  "microphone echo/noise control": all(k in page for k in ("echoCancellation:true","noiseSuppression:true","autoGainControl:true")),
  "audio recovery": all(k in page for k in ("restartIce()","voiceResumeAudio()","visibilitychange")),
  "queued tool response lifecycle": all(k in page for k in ("voiceQueueToolResult","voiceSendNextResponse","voiceToolReplies","voiceUserSpeaking")),
+ "privacy scoped diagnostics": "iqia_voice_diagnostics" in memory and "company_id,user_id,session_id,event" in memory and "voiceDiagnostic(" in page,
  "mobile audio health monitor": all(k in page for k in ("voiceHealthTimer","voiceLastEventAt","voiceResumeAudio()")),
  "voice response lifecycle": all(k in page for k in ("response.created","response.done","output_audio_buffer.started","output_audio_buffer.stopped")),
  "no audio announcement collision": "voiceResponseBusy||voiceSpeaking||voiceUserSpeaking||voiceToolReplies.length" in page,
