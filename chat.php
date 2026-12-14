@@ -70,7 +70,25 @@ try {
         $q=$db->prepare('SELECT id FROM iqia_conversations WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$conv=(int)$q->fetchColumn();
         if(!$conv){$q=$db->prepare('INSERT INTO iqia_conversations(company_id,user_id) VALUES (?,?)');$q->execute([$cid,$uid]);$conv=(int)$db->lastInsertId();}
         $q=$db->prepare("SELECT id,role,content FROM iqia_messages WHERE company_id=? AND conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 30");$q->execute([$cid,$conv]);
-        $history=$q->fetchAll();$route=iqia_route($msg,$config,$history);
+        $history=$q->fetchAll();
+        // A request to convert the previous saved PDF to Word is an artifact
+        // operation, not a new LLM answer. Keep it in the current tenant.
+        if(!$uploadIds && preg_match('/\\b(?:word|docx)\\b/iu',$msg)
+           && preg_match('/\\b(?:d[aá]melo|dame|p[aá]salo|pasar|convierte|convertir|formato|mismo|documento|archivo|pdf|descarga|descargar)\\b/iu',$msg)){
+            $docQ=$db->prepare("SELECT a.id,a.title FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.id=a.message_id AND m.company_id=a.company_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=? ORDER BY a.id DESC LIMIT 1");
+            $docQ->execute([$cid,$uid,$conv]);$doc=$docQ->fetch(PDO::FETCH_ASSOC);
+            if($doc){
+                $answer='Aquí tienes el mismo documento en formato Word editable: '.(string)$doc['title'].'.';
+                $office=['format'=>'docx','url'=>'document-export.php?artifact_id='.(int)$doc['id'].'&format=docx','label'=>'Descargar Word'];
+                $db->beginTransaction();
+                $save=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
+                $save->execute([$cid,$conv,'user',$msg]);$save->execute([$cid,$conv,'assistant',$answer]);
+                $out=['message_id'=>(int)$db->lastInsertId(),'answer'=>$answer,'office_export'=>$office,'saved'=>true,'learning_pending'=>false];
+                iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);$db->commit();
+                if($stream){iqia_emit(['type'=>'done']+$out);exit;}iqia_json($out);
+            }
+        }
+        $route=iqia_route($msg,$config,$history);
         $attached=iqia_attachment_load($db,$cid,$uid,$uploadIds,$conv);
         if($attached&&$stream)iqia_emit(['type'=>'stage','text'=>'Analizando archivos adjuntos']);
         foreach($attached as &$r)$r=iqia_attachment_analyze($db,$cid,$uid,$key,$model,$r);unset($r);
