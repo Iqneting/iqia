@@ -81,8 +81,17 @@ const csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_A
 let pending=false;
 const thinking=document.getElementById('thinking'),thinkingTime=document.getElementById('thinking-time');
 function append(role,content,artifact=null,job=null,topic='',messageId=null){
-  const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');if(Number.isSafeInteger(Number(messageId))&&Number(messageId)>0)el.dataset.messageId=String(messageId);
-  if(role==='user')el.textContent=content;else {el.dataset.topic=topic;if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}else if(job)watchPdf(el,job,job.status!=='completed');else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);if(Number.isSafeInteger(Number(el.dataset.messageId))&&Number(el.dataset.messageId)>0)addOfficeExports(el,Number(el.dataset.messageId));}}
+  const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
+  const validId=Number.isSafeInteger(Number(messageId))&&Number(messageId)>0;
+  if(validId)el.dataset.messageId=String(messageId);
+  if(role==='user')el.textContent=content;
+  else{
+    el.dataset.topic=topic;
+    if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}
+    else if(job)watchPdf(el,job,job.status!=='completed');
+    else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);}
+    if(validId&&content)addOfficeExports(el,Number(messageId));
+  }
   thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
 }
 function renderInline(el,text){
