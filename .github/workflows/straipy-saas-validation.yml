@@ -14,7 +14,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: zip, pdo_mysql, mbstring
+          extensions: zip, pdo_mysql, pdo_sqlite, mbstring, dom
           coverage: none
       - name: PHP syntax validation
         shell: bash
@@ -25,6 +25,8 @@ jobs:
         run: |
           php -r 'if (!class_exists("ZipArchive")) {fwrite(STDERR, "ZipArchive missing\n");exit(1);} echo "ZipArchive ready\n";'
           php -l document-export.php
+      - name: PDF to editable Word end-to-end smoke tests
+        run: bash tests/word-export-smoke.sh
       - name: Confirm isolation of SaaS branch
         run: |
           test "${GITHUB_REF_NAME}" = "feature/straipy-saas-mvp-20261214"
