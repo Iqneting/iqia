@@ -38,7 +38,14 @@ jobs:
           REMOTE_DIR: ${{ vars.SAAS_REMOTE_DIR }}
         run: |
           set -euo pipefail
-          test -n "$HOST" && test -n "$USER" && test -n "$KEY" && test -n "$REMOTE_DIR"
+          missing=0
+          for key in HOST USER KEY REMOTE_DIR; do
+            if [ -z "${!key}" ]; then
+              echo "::error title=Missing Hostinger configuration::Required $key is empty. Configure SAAS_SFTP_HOST, SAAS_SFTP_USER, SAAS_SFTP_KEY in environment straipy-saas secrets and SAAS_REMOTE_DIR in its variables."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
           case "$REMOTE_DIR" in
             /*) ;;
             *) echo 'SAAS_REMOTE_DIR must be absolute' >&2; exit 1;;
