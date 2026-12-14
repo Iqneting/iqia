@@ -381,6 +381,8 @@ function voiceSpeak(text){
  voiceSpeaking=true;
  const utterance=new SpeechSynthesisUtterance(clean);
  utterance.lang='es-MX';utterance.rate=1.02;
+ const mexican=window.speechSynthesis.getVoices().find(v=>/^es[-_]MX$/i.test(v.lang)&&!/(Spain|España)/i.test(v.name));
+ if(mexican)utterance.voice=mexican;
  utterance.onend=utterance.onerror=()=>{voiceSpeaking=false;if(voiceActive&&generation===voiceGeneration)voiceListen();};
  try{window.speechSynthesis.speak(utterance);}catch(_){voiceSpeaking=false;voiceListen();}
 }
@@ -388,8 +390,10 @@ voiceButton.addEventListener('click',()=>{
  if(voiceActive){voiceStop();return;}
  if(!SpeechRecognition){notice.textContent='Este navegador no ofrece reconocimiento de voz. Puedes continuar por texto sin perder el historial.';return;}
  voiceActive=true;voiceGeneration++;voiceButton.setAttribute('aria-pressed','true');
+ // Business rule: the assistant must not proactively summarize old conversations.
+ // Start silently and wait for the user's first utterance; retrieve context only on demand.
  voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
- notice.textContent='Llamada activa · Retomando la conversación guardada';
+ notice.textContent='Llamada activa · Te escucho';
  voiceListen();
 });
 document.addEventListener('visibilitychange',()=>{
