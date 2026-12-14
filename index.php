@@ -328,80 +328,67 @@ form.addEventListener('submit',async e=>{
   notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';
   if(voiceActive){if(data.pdf_job&&!data.artifact){voiceSpeak('He registrado la generación del documento. Podemos continuar.');}else voiceSpeak(data.answer||'He guardado la respuesta.');}/* No implicit paid maintenance from the UI. */
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=typed;showError(e);}
- finally{clearInterval(timer);thinking.hidden=true;thinking.remove();pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(voiceActive&&!voiceSpeaking)voiceListen();if(!researchDialog.open&&!voiceActive)message.focus();}
+ finally{clearInterval(timer);thinking.hidden=true;thinking.remove();pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(!researchDialog.open&&!voiceActive)message.focus();}
 });
 message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-// Voice shares the existing authenticated chat pipeline. Every completed utterance is
-// persisted server-side as a normal conversation turn, not only in browser memory.
+// Genuine low-latency audio conversation through OpenAI Realtime WebRTC.
+// Never expose the permanent API key: the server issues a short-lived client secret.
 const voiceButton=document.getElementById('voice');
-const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-let voiceActive=false,voiceRecognizer=null,voiceSpeaking=false,voiceGeneration=0;
-let voiceReconnectTimer=null;
-voiceButton.setAttribute('aria-pressed','false');
+let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
+function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceActive=false;voiceGeneration++;clearTimeout(voiceReconnectTimer);voiceButton.setAttribute('aria-pressed','false');
- voiceButton.title='Retomar conversación por voz';voiceButton.classList.remove('voice-active');
- try{voiceRecognizer?.abort();}catch(_){}
- try{window.speechSynthesis?.cancel();}catch(_){}
- voiceSpeaking=false;notice.textContent='Llamada finalizada · El historial permanece guardado';
+ voiceGeneration++;voiceActive=false;voiceSpeaking=false;
+ voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
+ voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
+ try{voiceChannel?.close();}catch(_){}
+ try{voiceConnection?.close();}catch(_){}
+ try{voiceStream?.getTracks().forEach(t=>t.stop());}catch(_){}
+ try{voiceAudio?.pause();}catch(_){}
+ if(voiceAudio){voiceAudio.srcObject=null;voiceAudio.remove();}
+ voiceChannel=null;voiceConnection=null;voiceStream=null;voiceAudio=null;
+ notice.textContent='Llamada finalizada';
 }
-function voiceListen(){
- if(!voiceActive||voiceSpeaking||pending||!SpeechRecognition)return;
- const generation=voiceGeneration;
- const recognition=new SpeechRecognition();voiceRecognizer=recognition;
- recognition.lang='es-MX';recognition.continuous=false;recognition.interimResults=true;
- let finalText='';
- recognition.onresult=event=>{
-  let interim='';
-  for(let i=event.resultIndex;i<event.results.length;i++){
-   const item=event.results[i],value=item[0]?.transcript||'';
-   if(item.isFinal)finalText+=value+' ';else interim+=value;
-  }
-  if(voiceActive&&generation===voiceGeneration)notice.textContent='Escuchando · '+(finalText||interim);
- };
- recognition.onerror=event=>{
-  if(!voiceActive||generation!==voiceGeneration)return;
-  if(['not-allowed','service-not-allowed','audio-capture'].includes(event.error)){voiceStop();notice.textContent='No se pudo acceder al micrófono. Revisa los permisos.';}
- };
- recognition.onend=()=>{
-  if(!voiceActive||generation!==voiceGeneration)return;
-  const heard=finalText.trim();
-  if(heard){
-   message.value=heard;
-   notice.textContent='Consultando el motor IQIA · '+heard;
-   form.requestSubmit();
-  }else voiceReconnectTimer=setTimeout(()=>{if(voiceActive&&generation===voiceGeneration)voiceListen();},350);
- };
- try{recognition.start();}catch(_){voiceStop();notice.textContent='No se pudo iniciar el reconocimiento de voz.';}
+async function voiceStart(){
+ if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
+ const generation=++voiceGeneration;voiceButton.disabled=true;notice.textContent='Conectando llamada real…';
+ let pc=null,stream=null,audio=null;
+ try{
+  const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
+  const session=await response.json();
+  if(!response.ok||!session.client_secret)throw Error(session.error||'No se pudo autenticar la llamada.');
+  if(generation!==voiceGeneration)return;
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  if(generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return;}
+  pc=new RTCPeerConnection();voiceConnection=pc;voiceStream=stream;
+  audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.style.display='none';document.body.appendChild(audio);voiceAudio=audio;
+  pc.ontrack=event=>{if(generation!==voiceGeneration)return;audio.srcObject=event.streams[0];audio.play().catch(()=>{notice.textContent='Toca la pantalla para activar el audio.';});};
+  pc.onconnectionstatechange=()=>{if(generation!==voiceGeneration)return;if(['failed','closed','disconnected'].includes(pc.connectionState)){voiceStop();notice.textContent='Llamada desconectada · Puedes volver a llamar';}};
+  stream.getTracks().forEach(track=>pc.addTrack(track,stream));
+  const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
+  dc.onmessage=event=>{
+   try{
+    const data=JSON.parse(event.data);
+    if(data.type==='error')notice.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
+    if(data.type==='input_audio_buffer.speech_started')notice.textContent='Te escucho…';
+    if(data.type==='response.created')notice.textContent='Respondiendo…';
+    if(data.type==='response.done')notice.textContent='Llamada activa · Te escucho';
+   }catch(_){}
+  };
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  const answer=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',headers:{Authorization:'Bearer '+session.client_secret,'Content-Type':'application/sdp'},body:offer.sdp});
+  if(!answer.ok)throw Error('El proveedor rechazó la conexión de audio ('+answer.status+').');
+  await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
+  if(generation!==voiceGeneration){voiceStop();return;}
+  voiceActive=true;voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
+  voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
+  notice.textContent='Llamada real activa · Te escucho';
+ }catch(error){
+  if(generation!==voiceGeneration)return;
+  voiceStop();notice.textContent=error?.name==='NotAllowedError'?'Permite el micrófono para llamar.':(error?.message||'No se pudo iniciar la llamada.');
+ }
 }
-function voiceSpeak(text){
- if(!voiceActive||!window.speechSynthesis){if(voiceActive)voiceListen();return;}
- const generation=voiceGeneration;
- const clean=String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*#_\x60]/g,'').slice(0,2200).trim();
- if(!clean){voiceListen();return;}
- voiceSpeaking=true;
- const utterance=new SpeechSynthesisUtterance(clean);
- utterance.lang='es-MX';utterance.rate=1.02;
- const mexican=window.speechSynthesis.getVoices().find(v=>/^es[-_]MX$/i.test(v.lang)&&!/(Spain|España)/i.test(v.name));
- if(mexican)utterance.voice=mexican;
- utterance.onend=utterance.onerror=()=>{voiceSpeaking=false;if(voiceActive&&generation===voiceGeneration)voiceListen();};
- try{window.speechSynthesis.speak(utterance);}catch(_){voiceSpeaking=false;voiceListen();}
-}
-voiceButton.addEventListener('click',()=>{
- if(voiceActive){voiceStop();return;}
- if(!SpeechRecognition){notice.textContent='Este navegador no ofrece reconocimiento de voz. Puedes continuar por texto sin perder el historial.';return;}
- voiceActive=true;voiceGeneration++;voiceButton.setAttribute('aria-pressed','true');
- // Business rule: the assistant must not proactively summarize old conversations.
- // Start silently and wait for the user's first utterance; retrieve context only on demand.
- voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
- notice.textContent='Llamada activa · Te escucho';
- voiceListen();
-});
-document.addEventListener('visibilitychange',()=>{
- // Never pretend the microphone remains live when the browser suspends the page.
- if(document.hidden&&voiceActive){voiceGeneration++;try{voiceRecognizer?.abort();}catch(_){};notice.textContent='Llamada pausada · Puedes retomarla al regresar';}
- else if(!document.hidden&&voiceActive&&!pending&&!voiceSpeaking)voiceListen();
-});
+voiceButton.addEventListener('click',()=>{if(voiceActive){voiceStop();return;}if(!voiceButton.disabled)voiceStart();});
+window.addEventListener('pagehide',()=>{if(voiceActive)voiceStop();});
 
 load();
 </script>
