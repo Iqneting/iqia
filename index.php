@@ -451,6 +451,13 @@ async function voiceRunTool(name,callId,args){
 let voiceResponseBusy=false,voicePendingAnnouncements=[],voiceToolReplies=[],voiceUserSpeaking=false;
 let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0;
 function voiceClearHealth(){if(voiceHealthTimer!==null){clearInterval(voiceHealthTimer);voiceHealthTimer=null;}}
+let voiceDiagnosticLast=new Map();
+function voiceDiagnostic(event){
+ const now=Date.now();if(now-(voiceDiagnosticLast.get(event)||0)<10000)return;voiceDiagnosticLast.set(event,now);
+ const session=voiceSessionId,connection=voiceConnection?.connectionState||'none',channel=voiceChannel?.readyState||'none';
+ fetch('voice-memory.php',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:true,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action:'diagnostic',session,event,connection,channel})}).catch(()=>{});
+}
+
 function voiceSendNextResponse(){
  if(!voiceActive||voiceChannel?.readyState!=='open'||voiceResponseBusy||voiceSpeaking||voiceUserSpeaking)return;
  if(voiceToolReplies.length){voiceResponseBusy=true;try{voiceChannel.send(JSON.stringify({type:'response.create'}));}catch(e){voiceResponseBusy=false;console.warn('Voice tool response',e);}return;}
@@ -547,15 +554,15 @@ async function voiceStart(){
   pc.onconnectionstatechange=()=>{
    if(generation!==voiceGeneration)return;
    const state=pc.connectionState;
-   if(state==='connected'){voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'Llamada activa · Te escucho';return;}
-   if(state==='disconnected'){callState.textContent='Reconectando audio…';voiceClearDisconnect();try{pc.restartIce();}catch(_){}voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
-   if(state==='failed'){callState.textContent='Restableciendo conexión…';voiceRecoveryAttempts++;try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},20000);return;}
+   if(state==='connected'){voiceDiagnostic('peer_connected');voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'Llamada activa · Te escucho';return;}
+   if(state==='disconnected'){voiceDiagnostic('peer_disconnected');callState.textContent='Reconectando audio…';voiceClearDisconnect();try{pc.restartIce();}catch(_){}voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
+   if(state==='failed'){voiceDiagnostic('peer_failed');callState.textContent='Restableciendo conexión…';voiceRecoveryAttempts++;try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},20000);return;}
    if(state==='closed')voiceStop();
   };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
   dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}};
-  dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='Canal de voz desconectado. Reconecta la llamada.';};
+  dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive){voiceDiagnostic('data_channel_closed');callState.textContent='Canal de voz desconectado. Reconecta la llamada.';}};
   dc.onmessage=event=>{
    try{
     const data=JSON.parse(event.data);
@@ -568,7 +575,7 @@ async function voiceStart(){
     }
     voiceLastEventAt=Date.now();
     if(data.type==='error'){
-     const code=String(data.error?.code||'');voiceErrorCount++;
+     const code=String(data.error?.code||'');voiceErrorCount++;voiceDiagnostic('provider_error');
      if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}
      else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}
      else if(code==='invalid_request_error'||code==='server_error'){voiceResponseBusy=false;voiceToolReplies=[];}
@@ -581,6 +588,7 @@ async function voiceStart(){
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
     if(data.type==='response.done'){
      voiceResponseBusy=false;voiceLastTurnAt=Date.now();
+     if(data.response?.status==='failed')voiceDiagnostic('response_failed');
      if(data.response?.status==='failed')console.warn('Realtime response failed',data.response.status_details);
      if(!voiceSpeaking){
       callState.textContent='Llamada activa · Te escucho';
@@ -606,14 +614,15 @@ async function voiceStart(){
   if(!answer.ok)throw Error('El proveedor rechazó la conexión de audio ('+answer.status+').');
   await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
   if(generation!==voiceGeneration){voiceStop();return;}
-  voiceActive=true;
+  voiceActive=true;voiceDiagnostic('call_started');
   voiceClearHealth();
   voiceHealthTimer=setInterval(()=>{
    if(generation!==voiceGeneration||!voiceActive)return;
    if(pc.connectionState==='connected'&&audio?.paused&&audio.srcObject)voiceResumeAudio();
-   if(voiceChannel?.readyState!=='open'){callState.textContent='Canal de conversación desconectado';return;}
+   if(voiceChannel?.readyState!=='open'){voiceDiagnostic('channel_unavailable');callState.textContent='Canal de conversación desconectado';return;}
    // Recover a stale response lifecycle only when there is no incoming audio or active speech.
    if(voiceResponseBusy&&!voiceSpeaking&&!voiceUserSpeaking&&Date.now()-voiceLastEventAt>18000){
+    voiceDiagnostic('response_stalled');
     console.warn('Realtime stalled response',{connection:pc.connectionState,channel:voiceChannel.readyState,errors:voiceErrorCount});
     voiceResponseBusy=false;voiceToolReplies=[];callState.textContent='Restableciendo conversación…';
     voiceSendNextResponse();
