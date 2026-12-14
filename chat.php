@@ -71,6 +71,23 @@ try {
         if(!$conv){$q=$db->prepare('INSERT INTO iqia_conversations(company_id,user_id) VALUES (?,?)');$q->execute([$cid,$uid]);$conv=(int)$db->lastInsertId();}
         $q=$db->prepare("SELECT id,role,content FROM iqia_messages WHERE company_id=? AND conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 30");$q->execute([$cid,$conv]);
         $history=$q->fetchAll();
+        // Retrieval is read-only: return the existing artifact ID, never start a PDF job.
+        // Match explicit retrieval commands before semantic routing can interpret them as generation.
+        if(!$uploadIds && preg_match('/\\b(?:pdf|documento|archivo)\\b/iu',$msg)
+           && preg_match('/\\b(?:recup[eé]ra(?:me)?|recuperar|mu[eé]strame|mostrar|ens[eé]ñame|trae(?:me)?|dame|descarga(?:me)?|descargar|abre|abrir|vuelve\\s+a\\s+(?:mostrar|traer))\\b/iu',$msg)
+           && preg_match('/\\b(?:[uú]ltim[oa]|anterior|ya\\s+(?:generad[oa]|cread[oa])|existente|mismo)\\b/iu',$msg)
+           && !preg_match('/\\b(?:genera|crear|crea|nuevo|modifica|actualiza|edita|cambia|rehaz|regenera|word|docx)\\b/iu',$msg)){
+            $pdfQ=$db->prepare("SELECT a.id,a.title,a.page_count FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.id=a.message_id AND m.company_id=a.company_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=? ORDER BY a.id DESC LIMIT 1");
+            $pdfQ->execute([$cid,$uid,$conv]);$previous=$pdfQ->fetch(PDO::FETCH_ASSOC);
+            $answer=$previous?'Aquí tienes el PDF original que ya estaba guardado: '.(string)$previous['title'].'. No se generó otro archivo.':'No encontré un PDF guardado en esta conversación.';
+            $db->beginTransaction();
+            $save=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
+            $save->execute([$cid,$conv,'user',$msg]);$save->execute([$cid,$conv,'assistant',$answer]);
+            $out=['message_id'=>(int)$db->lastInsertId(),'answer'=>$answer,'saved'=>true,'learning_pending'=>false];
+            if($previous)$out['artifact']=iqia_pdf_public($previous);
+            iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);$db->commit();
+            if($stream){iqia_emit(['type'=>'done']+$out);exit;}iqia_json($out);
+        }
         // A request to convert the previous saved PDF to Word is an artifact
         // operation, not a new LLM answer. Keep it in the current tenant.
         if(!$uploadIds && preg_match('/\\b(?:word|docx)\\b/iu',$msg)
