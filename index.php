@@ -4,6 +4,7 @@ require_once __DIR__.'/auth.php';
 iqia_require_user();
 require_once __DIR__.'/saas.php';
 $isMaster=iqia_saas_is_master(iqia_db(),(int)$_SESSION['company_id'],(string)$_SESSION['role']);
+if($isMaster&&($_GET['workspace']??'')!=='1'){header('Location: saas-admin.php',true,303);exit;}
 header('Content-Type: text/html; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');

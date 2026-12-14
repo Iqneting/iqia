@@ -37,6 +37,12 @@ function iqia_login(array $user): void {
 function iqia_login_destination($next): string {
     return $next==='evaluation'?'evaluation-report.php':'./';
 }
+/** Administrative landing page is distinct from the optional test workspace. */
+function iqia_authenticated_destination(PDO $db,$next): string {
+    $master=iqia_saas_is_master($db,(int)($_SESSION['company_id']??0),(string)($_SESSION['role']??''));
+    if(!$master)return './';
+    return $next==='evaluation'?'evaluation-report.php':'saas-admin.php';
+}
 function iqia_require_user(string $next=''): void {
     $login=$next==='evaluation'?'login.php?next=evaluation':'login.php';
     iqia_session();

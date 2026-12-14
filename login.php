@@ -5,7 +5,7 @@ iqia_session();
 header('Content-Type: text/html; charset=UTF-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $error='';$initial=false;$available=false;$configured=false;
-$destination=iqia_login_destination($_GET['next']??null);
+$next=$_GET['next']??null;
 try {
     $db=iqia_db();
     $initial=(int)$db->query('SELECT COUNT(*) FROM iqia_users')->fetchColumn()===0;
@@ -59,9 +59,9 @@ try {
             if(!iqia_saas_access_allowed($db,(int)$rows[0]['company_id']))throw new DomainException('Cuenta suspendida o prueba vencida. Contacta a IQneting.');
             iqia_login($rows[0]);
         }
-        header('Location: '.$destination,true,303);exit;
+        header('Location: '.iqia_authenticated_destination($db,$next),true,303);exit;
     }
-    if(isset($_SESSION['user_id'])){header('Location: '.$destination,true,303);exit;}
+    if(isset($_SESSION['user_id'])){header('Location: '.iqia_authenticated_destination($db,$next),true,303);exit;}
 }catch(DomainException $e){$error=$e->getMessage();}
 catch(Throwable $e){http_response_code(503);$error='No se pudo completar la operación. Revisa la instalación.';error_log('IQIA auth: '.get_class($e).' / '.$e->getCode());}
 ?>
