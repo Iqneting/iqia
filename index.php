@@ -383,17 +383,36 @@ function voiceToolOutput(callId,output){
 async function voiceRunTool(name,callId,args){
  const isPdf=name==='create_pdf',query=String(isPdf?args.request:args.query||'').trim();
  if(!query){voiceToolOutput(callId,{error:'Solicitud vacía'});return;}
- voiceShowResult(isPdf?'Documento PDF':'Investigación',isPdf?'Preparando documento…':'Investigando…',query);
+ const instruction=isPdf?( /\\bpdf\\b/i.test(query)?query:'Genera un documento PDF: '+query):query;
+ voiceShowResult(isPdf?'Documento PDF':'Investigación',isPdf?'Preparando el documento…':'Consultando información…',null);
+ const requestId=voiceSessionId+'_'+callId;
+ if(!voiceRunTool.requests)voiceRunTool.requests=new Map();
+ if(voiceRunTool.requests.has(requestId)){voiceToolOutput(callId,{status:'already_requested',message:'La solicitud ya fue registrada.'});return;}
+ voiceRunTool.requests.set(requestId,true);
  try{
-  const r=await fetch('chat.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:isPdf?(query.toLowerCase().includes('pdf')?query:'Crea un PDF: '+query):query,stream:false})});
+  // Exactly the same chat endpoint and PDF job engine used by written requests.
+  const request_key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(requestId)))).slice(0,16).map(v=>v.toString(16).padStart(2,'0')).join('');
+  const r=await fetch('chat.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:instruction,stream:false,request_key})});
   const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'No se pudo completar');
-  voiceResultStatus.textContent=data.artifact?'Documento listo':data.pdf_job?'Documento en proceso':'Resultados disponibles';
-  voiceResultBody.replaceChildren();
-  const p=document.createElement('div');p.textContent=data.answer||'Consulta iniciada';voiceResultBody.append(p);
-  const artifact=data.artifact||data.pdf_job?.artifact;
-  if(artifact?.url&&/^https?:\/\//i.test(artifact.url)){const link=document.createElement('a');link.href=artifact.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Ver documento PDF';voiceResultBody.append(link);}
-  voiceToolOutput(callId,{status:data.artifact?'completed':data.pdf_job?'processing':'completed',answer:data.answer||'',pdf_job:data.pdf_job?.id||null,artifact:artifact||null});
- }catch(e){voiceResultStatus.textContent='No se pudo completar';voiceResultBody.textContent=e.message;voiceToolOutput(callId,{error:e.message});}
+  const p=document.createElement('div');p.textContent=data.answer||'';voiceResultBody.replaceChildren();
+  if(data.artifact){
+   voiceResultStatus.textContent='Documento listo';
+   addPdfCard(voiceResultBody,data.artifact);
+  }else if(data.pdf_job){
+   voiceResultStatus.textContent='Generando documento…';
+   if(data.background)data.pdf_job.background=data.background;
+   watchPdf(voiceResultBody,data.pdf_job);
+   // The watcher displays the same progress, finished PDF card and download control as text chat.
+  }else if(!isPdf){
+   voiceResultStatus.textContent='Resultados disponibles';
+   if(!showResearchCard(voiceResultBody,data.answer||'',query,false,true))renderAnswer(voiceResultBody,data.answer||'');
+  }else{
+   voiceResultStatus.textContent='Respuesta recibida';
+   renderAnswer(voiceResultBody,data.answer||'');
+  }
+  // Never invent a link or report a pending PDF as completed.
+  voiceToolOutput(callId,{status:data.artifact?'completed':data.pdf_job?'processing':'answered',answer:data.answer||'',pdf_job_id:data.pdf_job?.id||null,document_ready:!!data.artifact});
+ }catch(e){voiceResultStatus.textContent='No se pudo completar';voiceResultBody.textContent=e.message;voiceToolOutput(callId,{status:'error',error:e.message});}
 }
 
 let voiceSaveQueue=Promise.resolve(),voiceSessionId='',voiceSeenEvents=new Set(),voiceSaveFailures=0;
