@@ -21,6 +21,8 @@ jobs:
         run: |
           set -euo pipefail
           find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Voice JavaScript syntax and integration regression checks
+        run: python3 tests/voice-regression.py
       - name: Office exporter prerequisites
         run: |
           php -r 'if (!class_exists("ZipArchive")) {fwrite(STDERR, "ZipArchive missing\n");exit(1);} echo "ZipArchive ready\n";'
