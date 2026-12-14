@@ -44,6 +44,16 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 /* Keep the app column within the actual viewport, regardless of response content. */
 @media(max-width:600px),(max-width:900px) and (pointer:coarse){header{height:auto;min-height:60px;gap:8px;padding:10px 12px}header .brand{font-size:20px;flex:none}header>a{min-width:0;text-align:center;line-height:1.3;font-size:12px!important}header form{flex:none}header .icon{width:38px;height:38px}main{padding-inline:12px}.thread{padding-inline:2px}.message.assistant{padding:10px 5px}.answer-body{font-size:15px}.answer-body table{font-size:13px}.answer-body th,.answer-body td{padding:9px 10px}.answer-body .answer-table-scroll,.answer-body pre{scrollbar-width:thin}.active .composer{bottom:max(8px,env(safe-area-inset-bottom))}}
 @media(max-width:360px){header{gap:6px;padding-inline:8px}header .brand{font-size:18px}header>a{font-size:11px!important}main{padding-inline:8px}}
+
+/* Dedicated, readable call experience: no darkened chat or modal backdrop. */
+.call-screen{position:fixed;inset:0;z-index:9000;background:#f9faf8;color:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 38px) 24px calc(env(safe-area-inset-bottom) + 45px);text-align:center}
+.call-screen[hidden]{display:none!important}.call-top{font-size:13px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:#607568}
+.call-avatar{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:#e4efe6;border:2px solid #b9d5c1;box-shadow:0 0 0 16px #eaf3ec,0 0 0 33px #f0f6f1;color:#20643c;font-size:57px;font-weight:550}
+.call-screen.speaking .call-avatar{animation:callPulse 1.5s ease-in-out infinite alternate}
+@keyframes callPulse{from{transform:scale(.98);box-shadow:0 0 0 16px #eaf3ec,0 0 0 33px #f0f6f1}to{transform:scale(1.04);box-shadow:0 0 0 24px #e4f1e7,0 0 0 48px #f0f6f1}}
+.call-name{font-size:31px;font-weight:700;letter-spacing:-.035em;margin:0}.call-state{font-size:16px;color:#526b59;margin:14px 0 0;min-height:28px}.call-timer{font-size:14px;color:#728276;margin-top:10px;font-variant-numeric:tabular-nums}.call-bottom{width:100%;max-width:380px}.call-controls{display:flex;justify-content:center;align-items:center;gap:32px}.call-control{width:68px;height:68px;border:0;border-radius:50%;background:#e6eee8;color:#244d32;display:grid;place-items:center;font-size:25px}.call-control[aria-pressed=true]{background:#cfe4d5}.call-control.hangup{background:#d93c42;color:white}.call-control svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.call-hint{margin-top:25px;color:#6a786e;font-size:13px;line-height:1.5}
+@media(prefers-reduced-motion:reduce){.call-screen.speaking .call-avatar{animation:none}}
+
 </style>
 </head>
 <body>
@@ -62,7 +72,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 <button class="icon send" type="submit" aria-label="Enviar mensaje" title="Enviar mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 </div></form>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
-<p class="note">Las conversaciones completadas se guardan en tu cuenta privada. La voz se habilitará después.</p>
+<p class="note">Las conversaciones completadas se guardan en tu cuenta privada. Toca el micrófono para iniciar una llamada de voz.</p>
 </section></main>
 <footer>IQIA · IQneting</footer>
 <div class="thinking" id="thinking" hidden role="status" aria-live="polite">
@@ -74,6 +84,15 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 <div class="research-dialog-head"><div><h2 id="research-heading">Investigación completa</h2><p id="research-topic"></p></div><button type="button" id="research-close" class="research-close" aria-label="Cerrar investigación">×</button></div>
 <div id="research-body" class="research-body"></div><div id="research-actions" class="research-actions"></div>
 </dialog>
+
+<section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="Llamada con Straipy">
+ <div class="call-top">Straipy · Llamada de voz</div>
+ <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">Straipy</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
+ <div class="call-bottom"><div class="call-controls">
+  <button type="button" class="call-control" id="call-mute" aria-label="Silenciar micrófono" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
+  <button type="button" class="call-control hangup" id="call-hangup" aria-label="Colgar llamada"><svg viewBox="0 0 24 24"><path d="M3 15v-3c5-5 13-5 18 0v3l-4 2-2-4H9l-2 4z"/></svg></button>
+ </div><p class="call-hint">Habla con naturalidad. Puedes interrumpir la respuesta.<br>Para regresar al chat, cuelga la llamada.</p></div>
+</section>
 <script>
 'use strict';
 const notice=document.getElementById('notice'),message=document.getElementById('message'),thread=document.getElementById('thread'),form=document.getElementById('composer'),send=form.querySelector('button[type=submit]');
@@ -334,10 +353,18 @@ message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isCom
 // Genuine low-latency audio conversation through OpenAI Realtime WebRTC.
 // Never expose the permanent API key: the server issues a short-lived client secret.
 const voiceButton=document.getElementById('voice');
+const callScreen=document.getElementById('call-screen'),callState=document.getElementById('call-state'),callTimer=document.getElementById('call-timer'),callMute=document.getElementById('call-mute'),callHangup=document.getElementById('call-hangup');
+let callStartedAt=0,callClock=null;
+function callShow(){callScreen.hidden=false;callState.textContent='Conectando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
+function callHide(){callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
+function callConnected(){callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
+callHangup.addEventListener('click',()=>voiceStop());
+callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
+
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceActive=false;voiceSpeaking=false;
+ voiceGeneration++;voiceActive=false;voiceSpeaking=false;callHide();
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
  try{voiceChannel?.close();}catch(_){}
@@ -350,7 +377,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceButton.disabled=true;notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -368,10 +395,10 @@ async function voiceStart(){
   dc.onmessage=event=>{
    try{
     const data=JSON.parse(event.data);
-    if(data.type==='error')notice.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
-    if(data.type==='input_audio_buffer.speech_started')notice.textContent='Te escucho…';
-    if(data.type==='response.created')notice.textContent='Respondiendo…';
-    if(data.type==='response.done')notice.textContent='Llamada activa · Te escucho';
+    if(data.type==='error')callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
+    if(data.type==='input_audio_buffer.speech_started'){callState.textContent='Te escucho…';callScreen.classList.remove('speaking');}
+    if(data.type==='response.created'){callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
+    if(data.type==='response.done'){callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');}
    }catch(_){}
   };
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
@@ -379,7 +406,7 @@ async function voiceStart(){
   if(!answer.ok)throw Error('El proveedor rechazó la conexión de audio ('+answer.status+').');
   await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
   if(generation!==voiceGeneration){voiceStop();return;}
-  voiceActive=true;voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
+  voiceActive=true;callConnected();callState.textContent='Llamada activa · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
   voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
   notice.textContent='Llamada real activa · Te escucho';
  }catch(error){
