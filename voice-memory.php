@@ -23,7 +23,15 @@ try {
   if($query===''||strlen($query)>600)voice_json(['error'=>'Consulta inválida'],400);
   $terms=iqia_retrieval_terms($query,8);
   $facts=[];$names=array_values(array_filter($terms,static fn($term)=>mb_strlen($term,'UTF-8')>=4));
-  if($names){
+  // A generic question such as "¿cuánto me deben mis clientes?" has no client name.
+  // Retrieve financial facts by predicate rather than requiring a name match.
+  $debtIntent=(bool)preg_match('/\\b(?:deben|debe|deuda|deudas|cobrar|cobranza|pendiente|pendientes|clientes|adeudan|adeuda)\\b/iu',$query);
+  if($debtIntent){
+   $q=$db->prepare("SELECT subject,predicate,amount,currency,statement,created_at FROM iqia_voice_facts WHERE company_id=? AND user_id=? AND predicate='me_debe' ORDER BY id DESC LIMIT 35");
+   $q->execute([$cid,$uid]);$facts=$q->fetchAll(PDO::FETCH_ASSOC);
+  }
+
+  if($names&&!$debtIntent){
    $parts=implode(' OR ',array_fill(0,count($names),'subject LIKE ?'));
    $q=$db->prepare("SELECT subject,predicate,amount,currency,statement,created_at FROM iqia_voice_facts WHERE company_id=? AND user_id=? AND (".$parts.") ORDER BY id DESC LIMIT 30");
    $params=[$cid,$uid];foreach($names as $name)$params[]='%'.$name.'%';$q->execute($params);$facts=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -35,8 +43,8 @@ try {
    $sql="SELECT m.role,LEFT(m.content,1200) AS content,m.created_at FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.company_id=? AND c.user_id=? AND (".$where.") ORDER BY m.id DESC LIMIT 35";
    $q=$db->prepare($sql);$params=[$cid,$uid];foreach($terms as $term)$params[]='%'.$term.'%';$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
   }
-  $mem=iqia_memory_context($db,$cid,$uid,$query,12,true);
-  voice_json(['facts'=>$facts,'items'=>$rows,'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
+  $mem=iqia_memory_context($db,$cid,$uid,$query,8,true);
+  voice_json(['facts'=>$facts,'items'=>array_slice($rows,0,18),'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
  }
  if($action!=='save')voice_json(['error'=>'Acción inválida'],400);
  $role=$body['role']??'';$content=trim((string)($body['text']??''));$event=(string)($body['event_id']??'');
