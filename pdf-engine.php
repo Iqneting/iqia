@@ -144,7 +144,7 @@ function iqia_pdf_render(array $plan,array $sources,bool $landscape,?string $ima
             $x=$m+($landscape?$j*($cw+$gap):0);$y=$cardTop+($landscape?0:$j*($ch+$gap));
             $content.=iqia_pdf_rect($h,$x,$y,$cw,$ch,'1 1 1').iqia_pdf_rect($h,$x,$y,4,$ch,$accent);
             $content.=iqia_pdf_block($h,$x+18,$y+12,$cw-36,$chart?32:45,$card['heading'],18,12,true);
-            $content.=iqia_pdf_block($h,$x+18,$y+($chart?46:65),$cw-36,$ch-($chart?56:78),$card['body'],14,10.5);
+            $content.=iqia_pdf_block($h,$x+18,$y+($chart?46:65),$cw-36,$ch-($chart?56:78),$card['body'],13,8.5);
         }
         if($chart)$content.=iqia_pdf_chart($h,$m+8,$landscape?373:548,$inner-16,$landscape?84:124,$chart,$accent);
         $bottom=$landscape?466:686;
