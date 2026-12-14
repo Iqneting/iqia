@@ -54,6 +54,10 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 .call-name{font-size:31px;font-weight:700;letter-spacing:-.035em;margin:0}.call-state{font-size:16px;color:#526b59;margin:14px 0 0;min-height:28px}.call-timer{font-size:14px;color:#728276;margin-top:10px;font-variant-numeric:tabular-nums}.call-bottom{width:100%;max-width:380px}.call-controls{display:flex;justify-content:center;align-items:center;gap:32px}.call-control{width:68px;height:68px;border:0;border-radius:50%;background:#e6eee8;color:#244d32;display:grid;place-items:center;font-size:25px}.call-control[aria-pressed=true]{background:#cfe4d5}.call-control.hangup{background:#d93c42;color:white}.call-control svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.call-hint{margin-top:25px;color:#6a786e;font-size:13px;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.call-screen.speaking .call-avatar{animation:none}}
 
+
+.voice-result{position:absolute;z-index:2;left:12px;right:12px;top:65px;bottom:135px;background:#fff;border:1px solid #d7e6db;border-radius:22px;box-shadow:0 18px 65px #183b242a;display:flex;flex-direction:column;text-align:left;overflow:hidden}
+.voice-result[hidden]{display:none!important}.voice-result-head{padding:16px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6eee8}.voice-result-head strong{font-size:16px}.voice-result-head button{border:0;background:#eef4ef;border-radius:50%;width:32px;height:32px;font-size:19px}.voice-result-body{padding:18px;overflow:auto;white-space:pre-wrap;line-height:1.55;font-size:14px;flex:1}.voice-result-status{font-size:12px;color:#52755c;padding:8px 18px;background:#f3f9f4}.voice-result-body a{color:#146f41;word-break:break-word}
+
 </style>
 </head>
 <body>
@@ -88,7 +92,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 <section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="Llamada con Straipy">
  <div class="call-top">Straipy · Llamada de voz</div>
  <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">Straipy</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
- <div class="call-bottom"><div class="call-controls">
+ <aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
   <button type="button" class="call-control" id="call-mute" aria-label="Silenciar micrófono" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
   <button type="button" class="call-control hangup" id="call-hangup" aria-label="Colgar llamada"><svg viewBox="0 0 24 24"><path d="M3 15v-3c5-5 13-5 18 0v3l-4 2-2-4H9l-2 4z"/></svg></button>
  </div><p class="call-hint">Habla con naturalidad. Puedes interrumpir la respuesta.<br>Para regresar al chat, cuelga la llamada.</p></div>
@@ -356,12 +360,39 @@ const voiceButton=document.getElementById('voice');
 const callScreen=document.getElementById('call-screen'),callState=document.getElementById('call-state'),callTimer=document.getElementById('call-timer'),callMute=document.getElementById('call-mute'),callHangup=document.getElementById('call-hangup');
 let callStartedAt=0,callClock=null;
 function callShow(){callScreen.hidden=false;callState.textContent='Conectando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
-function callHide(){callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
+function callHide(){voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
 function callConnected(){callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
 callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
 
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
+const voiceResult=document.getElementById('voice-result'),voiceResultTitle=document.getElementById('voice-result-title'),voiceResultStatus=document.getElementById('voice-result-status'),voiceResultBody=document.getElementById('voice-result-body');
+document.getElementById('voice-result-close').addEventListener('click',()=>{voiceResult.hidden=true;});
+function voiceShowResult(title,status,content){
+ voiceResult.hidden=false;voiceResultTitle.textContent=title;voiceResultStatus.textContent=status;voiceResultBody.replaceChildren();
+ if(content){const p=document.createElement('div');p.textContent=content;voiceResultBody.append(p);}
+}
+function voiceToolOutput(callId,output){
+ if(voiceChannel?.readyState!=='open')return;
+ voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}}));
+ voiceChannel.send(JSON.stringify({type:'response.create'}));
+}
+async function voiceRunTool(name,callId,args){
+ const isPdf=name==='create_pdf',query=String(isPdf?args.request:args.query||'').trim();
+ if(!query){voiceToolOutput(callId,{error:'Solicitud vacía'});return;}
+ voiceShowResult(isPdf?'Documento PDF':'Investigación',isPdf?'Preparando documento…':'Investigando…',query);
+ try{
+  const r=await fetch('chat.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:isPdf?(query.toLowerCase().includes('pdf')?query:'Crea un PDF: '+query):query,stream:false})});
+  const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'No se pudo completar');
+  voiceResultStatus.textContent=data.artifact?'Documento listo':data.pdf_job?'Documento en proceso':'Resultados disponibles';
+  voiceResultBody.replaceChildren();
+  const p=document.createElement('div');p.textContent=data.answer||'Consulta iniciada';voiceResultBody.append(p);
+  const artifact=data.artifact||data.pdf_job?.artifact;
+  if(artifact?.url&&/^https?:\/\//i.test(artifact.url)){const link=document.createElement('a');link.href=artifact.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Ver documento PDF';voiceResultBody.append(link);}
+  voiceToolOutput(callId,{status:data.artifact?'completed':data.pdf_job?'processing':'completed',answer:data.answer||'',pdf_job:data.pdf_job?.id||null,artifact:artifact||null});
+ }catch(e){voiceResultStatus.textContent='No se pudo completar';voiceResultBody.textContent=e.message;voiceToolOutput(callId,{error:e.message});}
+}
+
 let voiceSaveQueue=Promise.resolve(),voiceSessionId='',voiceSeenEvents=new Set(),voiceSaveFailures=0;
 function voiceMemoryRequest(action,extra){
  return fetch('voice-memory.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action,...extra})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Error de memoria');return d;});
@@ -422,6 +453,7 @@ async function voiceStart(){
     const data=JSON.parse(event.data);
     if(data.type==='conversation.item.input_audio_transcription.completed'&&data.transcript)voiceSave('user',data.transcript,data.item_id||data.event_id);
     if((data.type==='response.output_audio_transcript.done'||data.type==='response.audio_transcript.done')&&data.transcript)voiceSave('assistant',data.transcript,data.item_id||data.event_id);
+    if(data.type==='response.function_call_arguments.done'&&['create_pdf','research'].includes(data.name)&&data.call_id){let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}voiceRunTool(data.name,data.call_id,args);}
     if(data.type==='response.function_call_arguments.done'&&data.name==='recall_memory'&&data.call_id){
      let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}
      voiceRecall(data.call_id,args.query||'');
