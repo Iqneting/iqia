@@ -1,0 +1,51 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/auth.php';
+iqia_require_user();
+$cid=(int)$_SESSION['company_id']; $uid=(int)$_SESSION['user_id'];
+session_write_close();
+$id=filter_input(INPUT_GET,'message_id',FILTER_VALIDATE_INT);
+$format=strtolower((string)($_GET['format']??''));
+if(!$id||$id<1||!in_array($format,['docx','xlsx','pptx'],true)){http_response_code(400);exit('Solicitud inválida.');}
+if(!class_exists('ZipArchive')){http_response_code(503);exit('El servidor necesita la extensión PHP ZipArchive.');}
+$q=iqia_db()->prepare("SELECT m.content FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.id=? AND m.company_id=? AND c.user_id=? AND m.role='assistant' LIMIT 1");
+$q->execute([$id,$cid,$uid]);$source=$q->fetchColumn();
+if(!is_string($source)||trim($source)===''){http_response_code(404);exit('Contenido no disponible.');}
+if(strlen($source)>1000000){http_response_code(413);exit('Documento demasiado grande.');}
+$esc=static fn(string $s):string=>htmlspecialchars($s,ENT_XML1|ENT_QUOTES,'UTF-8');
+$lines=preg_split('/\R/u',$source)?:[];
+$files=[];$types=[];$rels='';
+if($format==='docx'){
+ $paragraphs='';
+ foreach($lines as $line)$paragraphs.='<w:p><w:r><w:t xml:space="preserve">'.$esc($line).'</w:t></w:r></w:p>';
+ $files['word/document.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'.$paragraphs.'<w:sectPr/></w:body></w:document>';
+ $types='<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
+ $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
+}elseif($format==='xlsx'){
+ $rows='';$i=0;
+ foreach($lines as $line){$i++;$rows.='<row r="'.$i.'"><c r="A'.$i.'" t="inlineStr"><is><t>'.$esc($line).'</t></is></c></row>';}
+ $files['xl/workbook.xml']='<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Contenido" sheetId="1" r:id="rId1"/></sheets></workbook>';
+ $files['xl/_rels/workbook.xml.rels']='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+ $files['xl/worksheets/sheet1.xml']='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$rows.'</sheetData></worksheet>';
+ $types='<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+ $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>';
+}else{
+ $paragraphs='';
+ foreach(array_slice($lines,0,150) as $line)$paragraphs.='<a:p><a:r><a:rPr lang="es-MX" sz="1600"/><a:t>'.$esc($line).'</a:t></a:r></a:p>';
+ $files['ppt/presentation.xml']='<?xml version="1.0" encoding="UTF-8"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>';
+ $files['ppt/_rels/presentation.xml.rels']='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>';
+ $files['ppt/slides/slide1.xml']='<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Contenido"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="400000" y="300000"/><a:ext cx="11200000" cy="6000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>'.$paragraphs.'</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+ $types='<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>';
+ $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>';
+}
+$files['[Content_Types].xml']='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'.$types.'</Types>';
+$files['_rels/.rels']='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'.$rels.'</Relationships>';
+$tmp=tempnam(sys_get_temp_dir(),'iqiadoc_');if($tmp===false){http_response_code(503);exit('No se pudo crear el documento.');}
+$zip=new ZipArchive();
+try{
+ if($zip->open($tmp,ZipArchive::OVERWRITE)!==true)throw new RuntimeException('zip_open_failed');
+ foreach($files as $name=>$xml)if(!$zip->addFromString($name,$xml))throw new RuntimeException('zip_write_failed');
+ if(!$zip->close())throw new RuntimeException('zip_close_failed');
+ $mime=['docx'=>'application/vnd.openxmlformats-officedocument.wordprocessingml.document','xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','pptx'=>'application/vnd.openxmlformats-officedocument.presentationml.presentation'];
+ header('Content-Type: '.$mime[$format]);header('Content-Disposition: attachment; filename="straipy-'.$id.'.'.$format.'"');header('Content-Length: '.filesize($tmp));header('Cache-Control: private, no-store');header('X-Content-Type-Options: nosniff');readfile($tmp);
+}finally{if(is_file($tmp))unlink($tmp);}
