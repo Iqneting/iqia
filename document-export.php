@@ -22,8 +22,26 @@ if($format==='docx'){
  $types='<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
  $rels='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
 }elseif($format==='xlsx'){
- $rows='';$i=0;
- foreach($lines as $line){$i++;$rows.='<row r="'.$i.'"><c r="A'.$i.'" t="inlineStr"><is><t>'.$esc($line).'</t></is></c></row>';}
+ $rows='';$i=0;$maxCols=1;
+ foreach($lines as $line){
+  $line=trim($line);
+  if($line==='')continue;
+  $cells=[$line];
+  if(str_contains($line,"\t"))$cells=explode("\t",$line);
+  elseif(preg_match('/^\\|.*\\|$/u',$line)){
+   $cells=array_map('trim',explode('|',trim($line,'|')));
+   if(count($cells)>1&&count(array_filter($cells,static fn($v)=>preg_match('/^:?-{3,}:?$/',$v)))===count($cells))continue;
+  }
+  $i++;$maxCols=max($maxCols,min(count($cells),50));$rowCells='';
+  foreach(array_slice($cells,0,50) as $j=>$cell){
+   $col='';$n=$j+1;while($n>0){$n--;$col=chr(65+$n%26).$col;$n=intdiv($n,26);}
+   $ref=$col.$i;
+   $cell=(string)$cell;
+   if(preg_match('/^[=+@\\-]/u',ltrim($cell))){$cell="'".$cell;}
+   $rowCells.='<c r="'.$ref.'" t="inlineStr"><is><t xml:space="preserve">'.$esc($cell).'</t></is></c>';
+  }
+  $rows.='<row r="'.$i.'">'.$rowCells.'</row>';
+ }
  $files['xl/workbook.xml']='<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Contenido" sheetId="1" r:id="rId1"/></sheets></workbook>';
  $files['xl/_rels/workbook.xml.rels']='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
  $files['xl/worksheets/sheet1.xml']='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$rows.'</sheetData></worksheet>';
