@@ -88,9 +88,6 @@ try {
         $catalog=array_column($catalog,null,'id');
         foreach($attached as $r)$catalog[$r['id']]=['id'=>$r['id'],'filename'=>$r['filename'],'mime'=>$r['mime'],'analysis'=>iqia_clip((string)$r['analysis'],4000),'current'=>true];
         $catalog=array_values($catalog);
-        foreach($generatedPdfCatalog as $pdfRow){
-            $catalog[]=['id'=>'pdf:'.(int)$pdfRow['id'],'filename'=>(string)$pdfRow['title'].'.pdf','mime'=>'application/pdf','analysis'=>'PDF generado y guardado en esta conversación; '.(int)$pdfRow['page_count'].' páginas. Referencia de documento generado, no adjunto cargado.','current'=>false];
-        }
         $activeJobs=iqia_active_work($db,$cid,$uid,$conv);
         $plan=iqia_core_plan($key,$model,$msg,$history,$route,null,$catalog,$activeJobs);
         if(empty($plan['semantic']))throw new RuntimeException('semantic_plan_unavailable');
@@ -114,6 +111,10 @@ try {
         [$historyBudget,$historyCount,$recallBudget]=iqia_context_profile($scope);
         $recent=iqia_recent_context($history,$historyBudget,$historyCount);
         $input=$recent['input'];$oldest=$recent['oldest'];
+        if($generatedPdfCatalog){
+            $pdfDescriptions=array_map(static fn(array $p): string=>'ID '.(int)$p['id'].': '.(string)$p['title'].' ('.(int)$p['page_count'].' páginas)', $generatedPdfCatalog);
+            $input[]=['role'=>'system','content'=>'Documentos PDF generados y conservados en esta conversación: '.implode('; ',$pdfDescriptions).'. Estos son metadatos, no el contenido del PDF. No afirmes que el archivo se perdió ni prometas convertirlo sin acceder a su contenido.'];
+        }
         $recallQuery=$plan['recall_query']??$msg;
         $sourcesPrivate=iqia_attachment_load($db,$cid,$uid,$selected);
         $reread=array_values(array_intersect($selected,$plan['attachment_reread_ids']??[]));
