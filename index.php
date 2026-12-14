@@ -80,9 +80,9 @@ const notice=document.getElementById('notice'),message=document.getElementById('
 const csrf=<?=json_encode($_SESSION['csrf'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
 let pending=false;
 const thinking=document.getElementById('thinking'),thinkingTime=document.getElementById('thinking-time');
-function append(role,content,artifact=null,job=null,topic=''){
-  const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');
-  if(role==='user')el.textContent=content;else {el.dataset.topic=topic;if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}else if(job)watchPdf(el,job,job.status!=='completed');else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);}}
+function append(role,content,artifact=null,job=null,topic='',messageId=null){
+  const el=document.createElement('div');el.className='message '+(role==='user'?'user':'assistant');if(Number.isSafeInteger(Number(messageId))&&Number(messageId)>0)el.dataset.messageId=String(messageId);
+  if(role==='user')el.textContent=content;else {el.dataset.topic=topic;if(artifact){renderAnswer(el,content);addPdfCard(el,job?.artifact||artifact);}else if(job)watchPdf(el,job,job.status!=='completed');else if(!showResearchCard(el,content,topic)){renderAnswer(el,content);if(content)addDocumentButton(el,content);if(Number.isSafeInteger(Number(el.dataset.messageId))&&Number(el.dataset.messageId)>0)addOfficeExports(el,Number(el.dataset.messageId));}}
   thread.append(el);document.querySelector('main').classList.add('active');thread.scrollTop=thread.scrollHeight;return el;
 }
 function renderInline(el,text){
@@ -260,6 +260,13 @@ function watchPdf(el,job,animate=true){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const w of pdfWatchers.values())w.wake?.();});
 window.addEventListener('online',()=>{for(const w of pdfWatchers.values())w.wake?.();});
+function addOfficeExports(el,messageId){
+ const wrap=document.createElement('div');wrap.className='office-export-actions';
+ for(const [format,label] of [['docx','Word'],['xlsx','Excel'],['pptx','PowerPoint']]){
+  const link=document.createElement('a');link.href='document-export.php?message_id='+encodeURIComponent(messageId)+'&format='+format;link.textContent='Descargar '+label;link.setAttribute('download','');link.className='doc-action';link.style.display='inline-block';link.style.margin='6px 6px 0 0';wrap.append(link);
+ }
+ el.append(wrap);
+}
 function addDocumentButton(el,content){
  const btn=document.createElement('button');btn.type='button';btn.className='doc-action';btn.textContent='Editar como documento';btn.addEventListener('click',()=>{sessionStorage.setItem('iqia-document-draft',content);location.href='documents.php';});el.append(document.createElement('br'),btn);
 }
@@ -292,7 +299,7 @@ async function request(options={}){
 function showError(e){notice.textContent=e.message||'Error de conexión.';notice.classList.add('error');}
 async function load(){
  send.disabled=true;
- try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;const node=append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic);if(m.attachments)showAttachmentHistory(node,m.attachments);}/* Paid learning is owner-controlled and scheduled on the server. */}catch(e){showError(e);}finally{send.disabled=false;}
+ try{const data=await request();let topic='';for(const m of data.messages||[]){if(m.role==='user')topic=m.content;const node=append(m.role,m.content,m.artifact||null,m.pdf_job||null,topic,m.id);if(m.attachments)showAttachmentHistory(node,m.attachments);}/* Paid learning is owner-controlled and scheduled on the server. */}catch(e){showError(e);}finally{send.disabled=false;}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const typed=message.value.trim(),files=pendingFiles.slice(),text=typed||(files.length?'Analiza los archivos adjuntos y explica lo relevante.':'');if(!text||pending||send.disabled)return;
