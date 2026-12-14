@@ -24,11 +24,11 @@ $pdf="%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< 
 // Four-page legacy PDF exercises page ordering and explicit Word page breaks.
 $multi="%PDF-1.4\n";
 for($p=1;$p<=4;$p++){
- $content="BT /F2 18 Tf 0 0 0 rg 1 0 0 1 42 700 Tm (Pagina $p) Tj ET\\n";
- $multi.=($p*2-1)." 0 obj\\n<< /Length ".strlen($content)." >>\\nstream\\n".$content."endstream\\nendobj\\n";
- $multi.=($p*2)." 0 obj\\n<< /Type /Page /Contents ".($p*2-1)." 0 R >>\\nendobj\\n";
+ $content="BT /F2 18 Tf 0 0 0 rg 1 0 0 1 42 700 Tm (Pagina $p) Tj ET\n";
+ $multi.=($p*2-1)." 0 obj\n<< /Length ".strlen($content)." >>\nstream\n".$content."endstream\nendobj\n";
+ $multi.=($p*2)." 0 obj\n<< /Type /Page /Contents ".($p*2-1)." 0 R >>\nendobj\n";
 }
-$multi.="%%EOF\\n";
+$multi.="%%EOF\n";
 $q=$db->prepare('INSERT INTO iqia_pdf_artifacts VALUES (?,?,?,?,?)');
 $q->execute([1,1,2,'Documento antiguo',$pdf]);
 $q->execute([2,1,2,'Documento nuevo',$pdf]);
