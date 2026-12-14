@@ -1,0 +1,46 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/auth.php';
+require_once __DIR__.'/memory.php';
+iqia_session();
+header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: no-store');
+function voice_json(array $out,int $status=200): never {http_response_code($status);echo json_encode($out,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);exit;}
+if(($_SERVER['REQUEST_METHOD']??'')!=='POST')voice_json(['error'=>'Método no permitido'],405);
+if(!isset($_SESSION['user_id'],$_SESSION['company_id'],$_SESSION['csrf']))voice_json(['error'=>'Inicia sesión'],401);
+if(!hash_equals((string)$_SESSION['csrf'],(string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))voice_json(['error'=>'Sesión vencida'],403);
+$uid=(int)$_SESSION['user_id'];$cid=(int)$_SESSION['company_id'];session_write_close();
+try {
+ $body=json_decode((string)file_get_contents('php://input',false,null,0,12000),true);
+ if(!is_array($body))voice_json(['error'=>'Solicitud inválida'],400);
+ $db=iqia_db();
+ $q=$db->prepare('SELECT id FROM iqia_users WHERE id=? AND company_id=?');$q->execute([$uid,$cid]);
+ if(!$q->fetchColumn())voice_json(['error'=>'Acceso no autorizado'],403);
+ $action=$body['action']??'';
+ if($action==='recall'){
+  $query=trim((string)($body['query']??''));
+  if($query===''||strlen($query)>600)voice_json(['error'=>'Consulta inválida'],400);
+  $terms=iqia_retrieval_terms($query,8);
+  $rows=[];
+  if($terms){
+   $where=implode(' OR ',array_fill(0,count($terms),'m.content LIKE ?'));
+   $sql="SELECT m.role,LEFT(m.content,1200) AS content,m.created_at FROM iqia_messages m JOIN iqia_conversations c ON c.id=m.conversation_id AND c.company_id=m.company_id WHERE m.company_id=? AND c.user_id=? AND (".$where.") ORDER BY m.id DESC LIMIT 35";
+   $q=$db->prepare($sql);$params=[$cid,$uid];foreach($terms as $term)$params[]='%'.$term.'%';$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+  }
+  $mem=iqia_memory_context($db,$cid,$uid,$query,12,true);
+  voice_json(['items'=>$rows,'memories'=>array_map(static fn($m)=>['content'=>$m['content']],$mem)]);
+ }
+ if($action!=='save')voice_json(['error'=>'Acción inválida'],400);
+ $role=$body['role']??'';$content=trim((string)($body['text']??''));$event=(string)($body['event_id']??'');
+ if(!in_array($role,['user','assistant'],true)||$content===''||strlen($content)>8000||!preg_match('/^[a-zA-Z0-9_-]{8,120}$/D',$event))voice_json(['error'=>'Turno inválido'],400);
+ $db->exec("CREATE TABLE IF NOT EXISTS iqia_voice_events(company_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,event_id VARCHAR(120) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,message_id BIGINT UNSIGNED NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(company_id,user_id,event_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+ $db->beginTransaction();
+ $q=$db->prepare('INSERT IGNORE INTO iqia_voice_events(company_id,user_id,event_id) VALUES (?,?,?)');$q->execute([$cid,$uid,$event]);
+ if($q->rowCount()===0){$db->commit();voice_json(['ok'=>true,'duplicate'=>true]);}
+ $q=$db->prepare('SELECT id FROM iqia_conversations WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 1');$q->execute([$cid,$uid]);$conv=(int)$q->fetchColumn();
+ if(!$conv){$q=$db->prepare('INSERT INTO iqia_conversations(company_id,user_id) VALUES (?,?)');$q->execute([$cid,$uid]);$conv=(int)$db->lastInsertId();}
+ $q=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'voice',?)");$q->execute([$cid,$conv,$role,$content]);$mid=(int)$db->lastInsertId();
+ $q=$db->prepare('UPDATE iqia_voice_events SET message_id=? WHERE company_id=? AND user_id=? AND event_id=?');$q->execute([$mid,$cid,$uid,$event]);
+ if($role==='user'&&preg_match('/\\b(?:recuerda|acu[eé]rdate|guarda en (?:tu )?memoria|memoriza)\\b/iu',$content)){iqia_memory_capture($db,$cid,$uid,$mid,$content,true);}
+ $db->commit();voice_json(['ok'=>true,'message_id'=>$mid]);
+} catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();error_log('iqia_voice_memory: '.$e->getMessage());voice_json(['error'=>'No se pudo guardar o consultar la memoria de voz'],500);}
