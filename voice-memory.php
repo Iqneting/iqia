@@ -18,6 +18,11 @@ try {
  if(!$q->fetchColumn())voice_json(['error'=>'Acceso no autorizado'],403);
  $db->exec("CREATE TABLE IF NOT EXISTS iqia_voice_facts(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,company_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,source_message_id BIGINT UNSIGNED NOT NULL,subject VARCHAR(160) NOT NULL,predicate VARCHAR(80) NOT NULL,amount DECIMAL(16,2) NULL,currency CHAR(3) NOT NULL DEFAULT 'MXN',statement TEXT NOT NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE KEY uniq_source(source_message_id,predicate),INDEX lookup_fact(company_id,user_id,subject,predicate)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
  $action=$body['action']??'';
+ if($action==='diagnostic_report'){
+  $db->exec("CREATE TABLE IF NOT EXISTS iqia_voice_diagnostics(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,company_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,session_id VARCHAR(90) NOT NULL,event VARCHAR(48) NOT NULL,connection_state VARCHAR(24) NOT NULL,channel_state VARCHAR(24) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX diag_lookup(company_id,user_id,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  $q=$db->prepare('SELECT session_id,event,connection_state,channel_state,created_at FROM iqia_voice_diagnostics WHERE company_id=? AND user_id=? ORDER BY id DESC LIMIT 100');
+  $q->execute([$cid,$uid]);voice_json(['ok'=>true,'events'=>$q->fetchAll(PDO::FETCH_ASSOC)]);
+ }
  if($action==='diagnostic'){
   // Store only technical state, never audio, transcripts, tokens or message content.
   $session=preg_replace('/[^a-zA-Z0-9_-]/','',(string)($body['session']??''));
