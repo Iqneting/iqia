@@ -449,7 +449,7 @@ async function voiceRunTool(name,callId,args){
 }
 
 let voiceResponseBusy=false,voicePendingAnnouncements=[],voiceToolReplies=[],voiceUserSpeaking=false;
-let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0;
+let voiceLastEventAt=0,voiceLastTurnAt=0,voiceHealthTimer=null,voiceErrorCount=0,voiceStallRecoveries=0;
 function voiceClearHealth(){if(voiceHealthTimer!==null){clearInterval(voiceHealthTimer);voiceHealthTimer=null;}}
 let voiceDiagnosticLast=new Map();
 function voiceDiagnostic(event){
@@ -522,7 +522,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -577,14 +577,14 @@ async function voiceStart(){
     if(data.type==='error'){
      const code=String(data.error?.code||'');voiceErrorCount++;voiceDiagnostic('provider_error');
      if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}
-     else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}
+     else if(code==='response_cancel_not_active'){voiceResponseBusy=false;voiceLastEventAt=Date.now();if(voiceToolReplies.length)voiceSendNextResponse();}
      else if(code==='invalid_request_error'||code==='server_error'){voiceResponseBusy=false;voiceToolReplies=[];}
      callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
      console.warn('Realtime error',code,data.error?.message);
     }
     if(data.type==='input_audio_buffer.speech_started'){voiceUserSpeaking=true;voiceLastTurnAt=Date.now();if(!voiceResponseBusy&&!voiceSpeaking)callState.textContent='Te escucho…';}
     if(data.type==='input_audio_buffer.speech_stopped'||data.type==='input_audio_buffer.committed'){voiceUserSpeaking=false;voiceLastTurnAt=Date.now();}
-    if(data.type==='response.created'){voiceToolReplies=[];}
+    if(data.type==='response.created'){voiceToolReplies=[];voiceStallRecoveries=0;}
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
     if(data.type==='response.done'){
      voiceResponseBusy=false;voiceLastTurnAt=Date.now();
@@ -624,8 +624,18 @@ async function voiceStart(){
    if(voiceResponseBusy&&!voiceSpeaking&&!voiceUserSpeaking&&Date.now()-voiceLastEventAt>18000){
     voiceDiagnostic('response_stalled');
     console.warn('Realtime stalled response',{connection:pc.connectionState,channel:voiceChannel.readyState,errors:voiceErrorCount});
-    voiceResponseBusy=false;voiceToolReplies=[];callState.textContent='Restableciendo conversación…';
-    voiceSendNextResponse();
+    if(voiceStallRecoveries>=2){
+     voiceDiagnostic('response_recovery_exhausted');
+     callState.textContent='La conversación dejó de responder. Finaliza y vuelve a iniciar la llamada.';
+     return;
+    }
+    voiceStallRecoveries++;voiceLastEventAt=Date.now();
+    callState.textContent='Restableciendo conversación…';
+    // Ask the provider to cancel only if a response is actually active; the next
+    // response is requested after its done event. Never discard pending tool output.
+    try{voiceChannel.send(JSON.stringify({type:'response.cancel'}));voiceDiagnostic('response_recovery_requested');}
+    catch(e){console.warn('Realtime recovery failed',e);}
+
    }
   },4000);
   callConnected();callState.textContent='Llamada activa · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
