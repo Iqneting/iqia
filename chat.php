@@ -298,7 +298,8 @@ try {
         $remembered=iqia_memory_capture($db,$cid,$uid,$mid,$msg,!empty($plan['remember']));
         if($remembered)$answer.="\n\n[Dato guardado en tu memoria de Straipy.]";
         $q->execute([$cid,$conv,'assistant',$answer]);
-        $out=['answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
+        $assistantMessageId=(int)$db->lastInsertId();
+        $out=['message_id'=>$assistantMessageId,'answer'=>$answer,'saved'=>true,'memory_saved'=>$remembered,'reasoning_mode'=>$route['mode'],'learning_pending'=>false,'elapsed_ms'=>(int)round((microtime(true)-$started)*1000),'usage'=>['input_tokens'=>(int)($result['usage']['input_tokens']??0),'output_tokens'=>(int)($result['usage']['output_tokens']??0)]];
         if($stopped)$out['cancelled_work']=$stopped;
         iqia_chat_receipt_save($db,$cid,$uid,$requestKey,$receiptMessage,$out);$db->commit();
         }
