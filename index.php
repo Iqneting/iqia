@@ -428,7 +428,7 @@ async function voiceRunTool(name,callId,args){
     if(Number(job.id)!==voiceJobId)return;
     if(job.artifact||job.status==='completed'){
      voiceResultStatus.textContent=job.artifact?'Documento terminado · Listo para descargar':'Trabajo terminado';
-     if(!completedNotified){completedNotified=true;notice.textContent='✓ Documento terminado y guardado. Puedes descargarlo desde el chat.';}
+     if(!completedNotified){completedNotified=true;notice.textContent='✓ Documento terminado y guardado. Puedes descargarlo desde el chat.';if(job.artifact)voiceNotifyJobDone(voiceJobId);}
     }else if(job.status==='failed'){voiceResultStatus.textContent='Generación interrumpida · Revisa el detalle';}
     else if(job.status==='cancelled'){voiceResultStatus.textContent='Trabajo detenido';}
     else{
@@ -449,6 +449,21 @@ async function voiceRunTool(name,callId,args){
  }catch(e){voiceResultStatus.textContent='No se pudo completar';voiceResultBody.textContent=e.message;voiceToolOutput(callId,{status:'error',error:e.message});}
 }
 
+let voiceResponseBusy=false,voicePendingAnnouncements=[];
+function voiceNotifyJobDone(jobId){
+ const message='Notificación automática del sistema: el documento PDF con identificador '+Number(jobId)+' terminó de generarse y está listo para descargar en el chat. Informa al usuario de forma natural y muy breve. No atribuyas este mensaje al usuario.';
+ voicePendingAnnouncements.push({session:voiceSessionId,generation:voiceGeneration,message});voiceFlushAnnouncements();
+}
+function voiceFlushAnnouncements(){
+ if(voiceResponseBusy||voiceChannel?.readyState!=='open'||!voiceActive)return;
+ const item=voicePendingAnnouncements.shift();if(!item)return;
+ if(item.session!==voiceSessionId||item.generation!==voiceGeneration){voiceFlushAnnouncements();return;}
+ voiceResponseBusy=true;
+ try{
+  voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:item.message}]}}));
+  voiceChannel.send(JSON.stringify({type:'response.create'}));
+ }catch(e){voiceResponseBusy=false;console.warn('Voice job completion notice:',e);}
+}
 let voiceSaveQueue=Promise.resolve(),voiceSessionId='',voiceSeenEvents=new Set(),voiceSaveFailures=0;
 function voiceMemoryRequest(action,extra){
  return fetch('voice-memory.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action,...extra})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Error de memoria');return d;});
@@ -475,7 +490,7 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceActive=false;voiceSpeaking=false;voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceGeneration++;voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
@@ -535,8 +550,8 @@ async function voiceStart(){
     }
     if(data.type==='error')callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
     if(data.type==='input_audio_buffer.speech_started'){callState.textContent='Te escucho…';callScreen.classList.remove('speaking');}
-    if(data.type==='response.created'){callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
-    if(data.type==='response.done'){callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');}
+    if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
+    if(data.type==='response.done'){voiceResponseBusy=false;callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}
    }catch(_){}
   };
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
