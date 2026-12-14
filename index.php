@@ -336,9 +336,10 @@ message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isCom
 const voiceButton=document.getElementById('voice');
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let voiceActive=false,voiceRecognizer=null,voiceSpeaking=false,voiceGeneration=0;
+let voiceReconnectTimer=null;
 voiceButton.setAttribute('aria-pressed','false');
 function voiceStop(){
- voiceActive=false;voiceGeneration++;voiceButton.setAttribute('aria-pressed','false');
+ voiceActive=false;voiceGeneration++;clearTimeout(voiceReconnectTimer);voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Retomar conversación por voz';voiceButton.classList.remove('voice-active');
  try{voiceRecognizer?.abort();}catch(_){}
  try{window.speechSynthesis?.cancel();}catch(_){}
@@ -369,7 +370,7 @@ function voiceListen(){
    message.value=heard;
    notice.textContent='Consultando el motor IQIA · '+heard;
    form.requestSubmit();
-  }else setTimeout(()=>{if(voiceActive&&generation===voiceGeneration)voiceListen();},350);
+  }else voiceReconnectTimer=setTimeout(()=>{if(voiceActive&&generation===voiceGeneration)voiceListen();},350);
  };
  try{recognition.start();}catch(_){voiceStop();notice.textContent='No se pudo iniciar el reconocimiento de voz.';}
 }
@@ -398,7 +399,7 @@ voiceButton.addEventListener('click',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
  // Never pretend the microphone remains live when the browser suspends the page.
- if(document.hidden&&voiceActive){try{voiceRecognizer?.abort();}catch(_){}}
+ if(document.hidden&&voiceActive){voiceGeneration++;try{voiceRecognizer?.abort();}catch(_){};notice.textContent='Llamada pausada · Puedes retomarla al regresar';}
  else if(!document.hidden&&voiceActive&&!pending&&!voiceSpeaking)voiceListen();
 });
 
