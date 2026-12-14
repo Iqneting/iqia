@@ -1,8 +1,5 @@
 name: Deploy Straipy SaaS to Hostinger
 on:
-  push:
-    branches:
-      - feature/straipy-saas-mvp-20261214
   workflow_dispatch:
 permissions:
   contents: read
