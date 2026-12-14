@@ -11,11 +11,36 @@ if((!$id&&!$artifactId)||!in_array($format,['docx','xlsx','pptx'],true)){http_re
 if(!class_exists('ZipArchive')){http_response_code(503);exit('El servidor necesita la extensión PHP ZipArchive.');}
 $documentPlan=null;
 if($artifactId){
- $q=iqia_db()->prepare("SELECT a.title,j.evidence_json FROM iqia_pdf_artifacts a JOIN iqia_pdf_jobs j ON j.artifact_id=a.id AND j.company_id=a.company_id AND j.user_id=a.user_id WHERE a.id=? AND a.company_id=? AND a.user_id=? ORDER BY j.id DESC LIMIT 1");
+ $q=iqia_db()->prepare("SELECT a.title,a.pdf,j.evidence_json FROM iqia_pdf_artifacts a LEFT JOIN iqia_pdf_jobs j ON j.artifact_id=a.id AND j.company_id=a.company_id AND j.user_id=a.user_id WHERE a.id=? AND a.company_id=? AND a.user_id=? ORDER BY j.id DESC LIMIT 1");
  $q->execute([$artifactId,$cid,$uid]);$record=$q->fetch(PDO::FETCH_ASSOC);
  $evidence=$record?json_decode((string)$record['evidence_json'],true):null;
  $documentPlan=is_array($evidence)?($evidence['plan']??null):null;
- if(!is_array($documentPlan)){http_response_code(404);exit('Documento editable no disponible.');}
+ if(!is_array($documentPlan)){
+  // Historical PDFs were finalized before the editable plan was retained.
+  // Recover actual visible text from the uncompressed native PDF content
+  // rather than returning a broken download or inventing document content.
+  $pdf=(string)($record['pdf']??'');
+  $pages=[];
+  if(preg_match_all('~/Type\\s*/Page\\b[^>]*?/Contents\\s+(\\d+)\\s+0\\s+R~s',$pdf,$pageRefs)){
+   foreach($pageRefs[1] as $ref){
+    $parts=[];
+    if(preg_match('~(?:^|\\n)'.preg_quote((string)$ref,'~').'\\s+0\\s+obj\\b(.*?)endobj~s',$pdf,$object)){
+     if(preg_match('~stream\\r?\\n(.*?)\\r?\\nendstream~s',$object[1],$stream)){
+      if(preg_match_all('~BT\\s+/F[12]\\s+([0-9.]+)\\s+Tf.*?\\(( (?:\\\\.|[^\\\\)])* )\\)\\s+Tj\\s+ET~sx',$stream[1],$matches,PREG_SET_ORDER)){
+       foreach($matches as $m){
+        $raw=preg_replace_callback('/\\\\([\\\\()])/',static fn($x)=>$x[1],$m[2]);
+        $parts[]=['text'=>iconv('Windows-1252','UTF-8//IGNORE',$raw)?:$raw,'size'=>(float)$m[1]];
+       }
+      }
+     }
+    }
+    if($parts)$pages[]=$parts;
+   }
+  }
+  if(!$pages){http_response_code(422);exit('Este PDF histórico no conserva los datos necesarios para una conversión editable fiel. Regenera el PDF para exportarlo a Word.');}
+  $documentPlan=['legacy_pdf_pages'=>$pages];
+  $source=implode("\\n",array_map(static fn($page)=>implode("\\n",array_column($page,'text')),$pages));
+ }
  $chunks=[(string)$record['title']];
  foreach($documentPlan['pages'] as $page){
   $chunks[]=(string)$page['heading'];$chunks[]=(string)$page['summary'];
@@ -34,7 +59,15 @@ $lines=preg_split('/\R/u',$source)?:[];
 $files=[];$types=[];$rels='';
 if($format==='docx'){
  $paragraphs='';
- if($documentPlan){
+ if(isset($documentPlan['legacy_pdf_pages'])){
+  foreach($documentPlan['legacy_pdf_pages'] as $pageIndex=>$page){
+   if($pageIndex>0)$paragraphs.='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+   foreach($page as $part){
+    $size=max(8,min(26,(int)round($part['size'])));
+    $paragraphs.='<w:p><w:pPr><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:sz w:val="'.($size*2).'"/>'.($size>=13?'<w:b/>':'').'</w:rPr><w:t xml:space="preserve">'.$esc($part['text']).'</w:t></w:r></w:p>';
+   }
+  }
+ }elseif($documentPlan){
   foreach($documentPlan['pages'] as $pageIndex=>$page){
    if($pageIndex>0)$paragraphs.='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
    foreach(array_merge([['heading'=>$page['heading'],'body'=>$page['summary']]],$page['cards'],[['heading'=>'Conclusión','body'=>$page['takeaway']]]) as $section){
