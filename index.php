@@ -552,9 +552,25 @@ async function voiceStart(){
     if(data.type==='error'){const code=String(data.error?.code||'');if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');console.warn('Realtime error',code,data.error?.message);}
     if(data.type==='input_audio_buffer.speech_started'&&!voiceResponseBusy&&!voiceSpeaking){callState.textContent='Te escucho…';}
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
-    if(data.type==='response.done'){voiceResponseBusy=false;if(!voiceSpeaking){callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}}
-    if(data.type==='output_audio_buffer.started'){voiceSpeaking=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');voiceResumeAudio();}
-    if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){voiceSpeaking=false;callScreen.classList.remove('speaking');if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}}
+    if(data.type==='response.done'){
+     voiceResponseBusy=false;
+     if(!voiceSpeaking){
+      callState.textContent='Llamada activa · Te escucho';
+      callScreen.classList.remove('speaking');
+      voiceFlushAnnouncements();
+     }
+    }
+    if(data.type==='output_audio_buffer.started'){
+     voiceSpeaking=true;
+     callState.textContent='Straipy está hablando…';
+     callScreen.classList.add('speaking');
+     voiceResumeAudio();
+    }
+    if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){
+     voiceSpeaking=false;
+     callScreen.classList.remove('speaking');
+     if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}
+    }
    }catch(_){}
   };
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
