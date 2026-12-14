@@ -78,7 +78,7 @@ try {
             $docQ=$db->prepare("SELECT a.id,a.title FROM iqia_pdf_artifacts a JOIN iqia_messages m ON m.id=a.message_id AND m.company_id=a.company_id WHERE a.company_id=? AND a.user_id=? AND m.conversation_id=? ORDER BY a.id DESC LIMIT 1");
             $docQ->execute([$cid,$uid,$conv]);$doc=$docQ->fetch(PDO::FETCH_ASSOC);
             if($doc){
-                $answer='Aquí tienes el mismo documento en formato Word editable: '.(string)$doc['title'].'.';
+                $answer='Aquí tienes el mismo documento en formato Word editable: '.(string)$doc['title'].'.' . "\n\n[Descargar Word editable](https://adminestraipy.iqnetinglab.site/document-export.php?artifact_id=".(int)$doc['id'].'&format=docx)';
                 $office=['format'=>'docx','url'=>'document-export.php?artifact_id='.(int)$doc['id'].'&format=docx','label'=>'Descargar Word'];
                 $db->beginTransaction();
                 $save=$db->prepare("INSERT INTO iqia_messages(company_id,conversation_id,role,modality,content) VALUES (?,?,?,'text',?)");
