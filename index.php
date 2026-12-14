@@ -455,7 +455,7 @@ function voiceNotifyJobDone(jobId){
  voicePendingAnnouncements.push({session:voiceSessionId,generation:voiceGeneration,message});voiceFlushAnnouncements();
 }
 function voiceFlushAnnouncements(){
- if(voiceResponseBusy||voiceChannel?.readyState!=='open'||!voiceActive)return;
+ if(voiceResponseBusy||voiceSpeaking||voiceChannel?.readyState!=='open'||!voiceActive)return;
  const item=voicePendingAnnouncements.shift();if(!item)return;
  if(item.session!==voiceSessionId||item.generation!==voiceGeneration){voiceFlushAnnouncements();return;}
  voiceResponseBusy=true;
@@ -549,10 +549,10 @@ async function voiceStart(){
      let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}
      voiceRecall(data.call_id,args.query||'');
     }
-    if(data.type==='error')callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
-    if(data.type==='input_audio_buffer.speech_started'&&!voiceResponseBusy){callState.textContent='Te escucho…';}
-    if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
-    if(data.type==='response.done'){voiceResponseBusy=false;callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}\n    if(data.type==='output_audio_buffer.started'){voiceSpeaking=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');voiceResumeAudio();}\n    if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){voiceSpeaking=false;callScreen.classList.remove('speaking');if(!voiceResponseBusy)callState.textContent='Llamada activa · Te escucho';}
+    if(data.type==='error'){const code=String(data.error?.code||'');if(code==='response_already_in_progress'||code==='conversation_already_has_active_response'){voiceResponseBusy=true;}else if(code==='response_cancel_not_active'){voiceResponseBusy=false;}callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');console.warn('Realtime error',code,data.error?.message);}
+    if(data.type==='input_audio_buffer.speech_started'&&!voiceResponseBusy&&!voiceSpeaking){callState.textContent='Te escucho…';}
+    if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
+    if(data.type==='response.done'){voiceResponseBusy=false;if(!voiceSpeaking){callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}}\n    if(data.type==='output_audio_buffer.started'){voiceSpeaking=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');voiceResumeAudio();}\n    if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){voiceSpeaking=false;callScreen.classList.remove('speaking');if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}}
    }catch(_){}
   };
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
