@@ -537,7 +537,8 @@ async function voiceStart(){
   };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
-  dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='Restableciendo canal de conversación…';};
+  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}};
+  dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='Canal de voz desconectado. Reconecta la llamada.';};
   dc.onmessage=event=>{
    try{
     const data=JSON.parse(event.data);
@@ -549,9 +550,9 @@ async function voiceStart(){
      voiceRecall(data.call_id,args.query||'');
     }
     if(data.type==='error')callState.textContent='Problema de audio: '+(data.error?.message||'Intenta nuevamente');
-    if(data.type==='input_audio_buffer.speech_started'){callState.textContent='Te escucho…';callScreen.classList.remove('speaking');}
+    if(data.type==='input_audio_buffer.speech_started'&&!voiceResponseBusy){callState.textContent='Te escucho…';}
     if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');}
-    if(data.type==='response.done'){voiceResponseBusy=false;callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}
+    if(data.type==='response.done'){voiceResponseBusy=false;callState.textContent='Llamada activa · Te escucho';callScreen.classList.remove('speaking');voiceFlushAnnouncements();}\n    if(data.type==='output_audio_buffer.started'){voiceSpeaking=true;callState.textContent='Straipy está hablando…';callScreen.classList.add('speaking');voiceResumeAudio();}\n    if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){voiceSpeaking=false;callScreen.classList.remove('speaking');if(!voiceResponseBusy)callState.textContent='Llamada activa · Te escucho';}
    }catch(_){}
   };
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
