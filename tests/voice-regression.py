@@ -5,10 +5,10 @@ root=pathlib.Path(__file__).resolve().parents[1]
 page=(root/"index.php").read_text()
 session=(root/"realtime-session.php").read_text()
 memory=(root/"voice-memory.php").read_text()
-scripts=re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>",page,re.S|re.I)
+scripts=re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>",page,re.S|re.I)
 assert scripts, "Missing client script"
 for js in scripts:
-    js=re.sub(r"<\\?=.+?\\?>",'"TEST"',js,flags=re.S)
+    js=re.sub(r"<\?=.+?\?>",'"TEST"',js,flags=re.S)
     with tempfile.NamedTemporaryFile(suffix=".js",mode="w",encoding="utf8") as f:
         f.write(js);f.flush()
         subprocess.run(["node","--check",f.name],check=True)
