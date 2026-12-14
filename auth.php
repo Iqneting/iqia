@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/db.php';
+require_once __DIR__.'/saas.php';
 function iqia_session(): void {
     if(session_status()===PHP_SESSION_ACTIVE) return;
     ini_set('display_errors','0');
@@ -14,6 +15,13 @@ function iqia_session(): void {
     header('Referrer-Policy: no-referrer');
     if(isset($_SESSION['user_id']) && (time()-(int)($_SESSION['last_seen']??0)>43200)){
         $_SESSION=[]; session_regenerate_id(true);
+    }
+    if(isset($_SESSION['user_id'],$_SESSION['company_id'])){
+        try{
+            if(!iqia_saas_access_allowed(iqia_db(),(int)$_SESSION['company_id'])){
+                $_SESSION=[];session_regenerate_id(true);
+            }
+        }catch(Throwable $e){http_response_code(503);exit('Servicio temporalmente no disponible.');}
     }
     if(isset($_SESSION['user_id'])) $_SESSION['last_seen']=time();
     if(!isset($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));

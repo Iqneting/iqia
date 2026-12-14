@@ -56,6 +56,7 @@ try {
             $hash=count($rows)===1?$rows[0]['password_hash']:'$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
             $valid=password_verify($password,$hash);
             if(!$valid||count($rows)!==1)throw new DomainException('Correo o contraseña incorrectos.');
+            if(!iqia_saas_access_allowed($db,(int)$rows[0]['company_id']))throw new DomainException('Cuenta suspendida o prueba vencida. Contacta a IQneting.');
             iqia_login($rows[0]);
         }
         header('Location: '.$destination,true,303);exit;
