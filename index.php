@@ -186,7 +186,7 @@ function addPdfCard(el,artifact){
  const card=workNode('div','work-card work-complete');
  card.append(workHeader('Documento terminado','Archivo guardado y listo para descargar',true));
  const file=workNode('div','work-file'),info=workNode('div','work-file-info');info.append(workNode('div','work-file-title',artifact.title),workNode('div','work-meta','PDF · '+artifact.pages+(artifact.pages===1?' página':' páginas')));file.append(workNode('div','work-file-icon','PDF'),info);
- const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);if(artifact.notice)card.append(workNode('div','work-warning',artifact.notice));el.append(card);
+ const a=workNode('a','work-download','Descargar PDF');a.href=artifact.url;card.append(file,a);if(Number.isSafeInteger(Number(artifact.id))&&Number(artifact.id)>0){const word=workNode('a','work-download','Descargar Word editable');word.href='document-export.php?artifact_id='+encodeURIComponent(artifact.id)+'&format=docx';word.setAttribute('download','');card.append(word);}if(artifact.notice)card.append(workNode('div','work-warning',artifact.notice));el.append(card);
 }
 const pdfWatchers=new Map();
 async function pdfCall(id,action=null){
