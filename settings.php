@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/auth.php';
 require_once __DIR__.'/ai-config.php';
 iqia_require_user();
-if($_SESSION['role']!=='owner'){http_response_code(403);exit('Acceso exclusivo del propietario.');}
+if(!iqia_saas_is_master(iqia_db(),(int)$_SESSION['company_id'],(string)$_SESSION['role'])){http_response_code(403);exit('Acceso exclusivo del propietario.');}
 header('Content-Type: text/html; charset=UTF-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $cid=(int)$_SESSION['company_id'];$error='';$success=false;$configured=false;

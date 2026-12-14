@@ -1,12 +1,14 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/budget.php';
+require_once __DIR__.'/saas.php';
 function iqia_ai_path(int $company): string {
     if($company<1)throw new RuntimeException('invalid_company');
     return dirname(__DIR__).'/iqia-ai-company-'.$company.'.json';
 }
 function iqia_ai_config(int $company): array {
-    $path=iqia_ai_path($company);
+    $master=iqia_saas_master_id(iqia_db());
+    $path=iqia_ai_path($master);
     if(!is_file($path))return [];
     $raw=file_get_contents($path);
     if($raw===false)throw new RuntimeException('private_config_unreadable');
@@ -16,6 +18,7 @@ function iqia_ai_config(int $company): array {
     return $config;
 }
 function iqia_ai_save(int $company,string $key): void {
+    if($company!==iqia_saas_master_id(iqia_db()))throw new DomainException('Configuración exclusiva de IQneting.');
     $path=iqia_ai_path($company);
     $dir=dirname($path);
     if(!is_writable($dir))throw new DomainException('Hostinger no permite escribir fuera de public_html. Se requieren permisos de escritura en la carpeta privada.');
