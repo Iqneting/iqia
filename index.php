@@ -58,6 +58,15 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 .voice-result{position:absolute;z-index:2;left:12px;right:12px;top:65px;bottom:135px;background:#fff;border:1px solid #d7e6db;border-radius:22px;box-shadow:0 18px 65px #183b242a;display:flex;flex-direction:column;text-align:left;overflow:hidden}
 .voice-result[hidden]{display:none!important}.voice-result-head{padding:16px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6eee8}.voice-result-head strong{font-size:16px}.voice-result-head button{border:0;background:#eef4ef;border-radius:50%;width:32px;height:32px;font-size:19px}.voice-result-body{padding:18px;overflow:auto;white-space:pre-wrap;line-height:1.55;font-size:14px;flex:1}.voice-result-status{font-size:12px;color:#52755c;padding:8px 18px;background:#f3f9f4}.voice-result-body a{color:#146f41;word-break:break-word}
 
+
+.call-screen.minimized{position:fixed!important;inset:auto 12px calc(12px + env(safe-area-inset-bottom)) auto!important;width:min(320px,calc(100vw - 24px))!important;height:auto!important;min-height:0!important;padding:12px 14px!important;border-radius:20px!important;box-shadow:0 8px 38px #1735263b!important;z-index:999!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px!important}
+.call-screen.minimized .call-top,.call-screen.minimized .call-avatar,.call-screen.minimized .call-name,.call-screen.minimized .call-hint,.call-screen.minimized .voice-result{display:none!important}
+.call-screen.minimized .call-state{font-size:12px!important;margin:0!important}.call-screen.minimized .call-timer{font-size:12px!important;margin:0!important}
+.call-screen.minimized .call-bottom{position:static!important;padding:0!important;margin:0!important}.call-screen.minimized .call-controls{gap:8px!important}.call-screen.minimized .call-control{width:42px!important;height:42px!important}
+.call-screen.minimized .call-expand{display:inline-flex!important}.call-expand{display:none}
+.call-screen .call-minimize{position:absolute;top:14px;right:16px;border:1px solid #d5e6d9;background:#fff;border-radius:12px;padding:9px 13px;color:#23563c;z-index:4;font-weight:600}
+.call-screen.minimized .call-minimize{display:none}
+.voice-result-head .voice-chat-btn{border:0;background:#e8f2ec;border-radius:10px;width:auto;padding:8px 12px;font-size:12px;font-weight:600;color:#195838}
 </style>
 </head>
 <body>
@@ -90,9 +99,9 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 </dialog>
 
 <section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="Llamada con Straipy">
- <div class="call-top">Straipy · Llamada de voz</div>
+ <div class="call-top">Straipy · Llamada de voz</div><button type="button" class="call-minimize" id="call-minimize">Ver chat ↘</button><button type="button" class="call-expand" id="call-expand" aria-label="Ampliar llamada">↗</button>
  <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">Straipy</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
- <aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
+ <aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" class="voice-chat-btn" id="voice-chat-btn">Ver en chat</button><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
   <button type="button" class="call-control" id="call-mute" aria-label="Silenciar micrófono" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
   <button type="button" class="call-control hangup" id="call-hangup" aria-label="Colgar llamada"><svg viewBox="0 0 24 24"><path d="M3 15v-3c5-5 13-5 18 0v3l-4 2-2-4H9l-2 4z"/></svg></button>
  </div><p class="call-hint">Habla con naturalidad. Puedes interrumpir la respuesta.<br>Para regresar al chat, cuelga la llamada.</p></div>
@@ -359,9 +368,12 @@ message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isCom
 const voiceButton=document.getElementById('voice');
 const callScreen=document.getElementById('call-screen'),callState=document.getElementById('call-state'),callTimer=document.getElementById('call-timer'),callMute=document.getElementById('call-mute'),callHangup=document.getElementById('call-hangup');
 let callStartedAt=0,callClock=null;
-function callShow(){callScreen.hidden=false;callState.textContent='Conectando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
-function callHide(){voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
+function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Conectando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
+function callHide(){voiceRestoreResult();callScreen.classList.remove('minimized');voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
 function callConnected(){callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
+document.getElementById('call-minimize').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();});
+document.getElementById('call-expand').addEventListener('click',()=>{callScreen.classList.remove('minimized');voiceBringResult();});
+document.getElementById('voice-chat-btn').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;});
 callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
 
@@ -371,7 +383,14 @@ function voiceClearDisconnect(){if(voiceDisconnectTimer!==null){clearTimeout(voi
 
 const voiceResult=document.getElementById('voice-result'),voiceResultTitle=document.getElementById('voice-result-title'),voiceResultStatus=document.getElementById('voice-result-status'),voiceResultBody=document.getElementById('voice-result-body');
 document.getElementById('voice-result-close').addEventListener('click',()=>{voiceResult.hidden=true;});
-function voiceShowResult(title,status,content){
+let voiceLiveBubble=null;
+function voiceRestoreResult(){
+ if(voiceLiveBubble&&voiceLiveBubble.parentElement===voiceResultBody){document.getElementById('thread').append(voiceLiveBubble);document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;}
+}
+function voiceBringResult(){
+ if(voiceLiveBubble&&!callScreen.classList.contains('minimized')){voiceResultBody.replaceChildren(voiceLiveBubble);voiceResult.hidden=false;}
+}
+function voiceShowResult(title,status,content){voiceRestoreResult();voiceLiveBubble=null;
  voiceResult.hidden=false;voiceResultTitle.textContent=title;voiceResultStatus.textContent=status;voiceResultBody.replaceChildren();
  if(content){const p=document.createElement('div');p.textContent=content;voiceResultBody.append(p);}
 }
@@ -395,20 +414,21 @@ async function voiceRunTool(name,callId,args){
   const r=await fetch('chat.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({message:instruction,stream:false,request_key})});
   const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'No se pudo completar');
   const p=document.createElement('div');p.textContent=data.answer||'';voiceResultBody.replaceChildren();
+  voiceLiveBubble=document.createElement('div');voiceLiveBubble.className='message assistant';voiceResultBody.append(voiceLiveBubble);
   if(data.artifact){
    voiceResultStatus.textContent='Documento listo';
-   addPdfCard(voiceResultBody,data.artifact);
+   addPdfCard(voiceLiveBubble,data.artifact);
   }else if(data.pdf_job){
    voiceResultStatus.textContent='Generando documento…';
    if(data.background)data.pdf_job.background=data.background;
-   watchPdf(voiceResultBody,data.pdf_job);
+   watchPdf(voiceLiveBubble,data.pdf_job);
    // The watcher displays the same progress, finished PDF card and download control as text chat.
   }else if(!isPdf){
    voiceResultStatus.textContent='Resultados disponibles';
-   if(!showResearchCard(voiceResultBody,data.answer||'',query,false,true))renderAnswer(voiceResultBody,data.answer||'');
+   if(!showResearchCard(voiceLiveBubble,data.answer||'',query,false,true))renderAnswer(voiceLiveBubble,data.answer||'');
   }else{
    voiceResultStatus.textContent='Respuesta recibida';
-   renderAnswer(voiceResultBody,data.answer||'');
+   renderAnswer(voiceLiveBubble,data.answer||'');
   }
   // Never invent a link or report a pending PDF as completed.
   voiceToolOutput(callId,{status:data.artifact?'completed':data.pdf_job?'processing':'answered',answer:data.answer||'',pdf_job_id:data.pdf_job?.id||null,document_ready:!!data.artifact});
