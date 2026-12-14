@@ -325,12 +325,79 @@ form.addEventListener('submit',async e=>{
   },ids);
   if(files.length){sent.querySelector('.attachment-list')?.remove();showAttachmentHistory(sent,files.map(f=>({id:f.id,filename:f.file.name})));}for(const f of files)if(f.preview)URL.revokeObjectURL(f.preview);pendingFiles=[];drawAttachments();
   thinking.hidden=true;if(!bubble)bubble=append('assistant','');bubble.dataset.topic=text;if(data.artifact){renderAnswer(bubble,data.answer);addPdfCard(bubble,data.artifact);}else if(data.pdf_job){if(data.background)data.pdf_job.background=data.background;watchPdf(bubble,data.pdf_job);}else if(!showResearchCard(bubble,data.answer,text,false,true)){renderAnswer(bubble,data.answer);addDocumentButton(bubble,data.answer);if(data.office_export&&/^document-export\\.php\\?artifact_id=[1-9][0-9]*&format=docx$/.test(data.office_export.url||'')){const download=workNode('a','work-download',data.office_export.label||'Descargar Word');download.href=data.office_export.url;download.setAttribute('download','');bubble.append(download);}}thread.scrollTop=thread.scrollHeight;retryText='';retryKey='';if(data.task_id){const a=document.createElement('a');a.href='tasks.php';a.textContent='Consultar tareas registradas';bubble.append(document.createElement('br'),a);}
-  notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';/* No implicit paid maintenance from the UI. */
+  notice.textContent=data.pdf_job&&!data.artifact?'Solicitud guardada · Puedes seguir utilizando Straipy':'Conversación guardada · '+((Date.now()-started)/1000).toFixed(1)+' s';
+  if(voiceActive){if(data.pdf_job&&!data.artifact){voiceSpeak('He registrado la generación del documento. Podemos continuar.');}else voiceSpeak(data.answer||'He guardado la respuesta.');}/* No implicit paid maintenance from the UI. */
  }catch(e){if(bubble){bubble.textContent=draft+'\n\n[Respuesta sin confirmación de guardado.]';}else sent.remove();message.value=typed;showError(e);}
- finally{clearInterval(timer);thinking.hidden=true;thinking.remove();pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(!researchDialog.open)message.focus();}
+ finally{clearInterval(timer);thinking.hidden=true;thinking.remove();pending=false;send.disabled=false;message.readOnly=false;attachButton.disabled=false;drawAttachments();if(voiceActive&&!voiceSpeaking)voiceListen();if(!researchDialog.open&&!voiceActive)message.focus();}
 });
 message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-document.getElementById('voice').addEventListener('click',()=>{notice.classList.remove('error');notice.textContent='La conversación por voz todavía no está conectada.';});
+// Voice shares the existing authenticated chat pipeline. Every completed utterance is
+// persisted server-side as a normal conversation turn, not only in browser memory.
+const voiceButton=document.getElementById('voice');
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let voiceActive=false,voiceRecognizer=null,voiceSpeaking=false,voiceGeneration=0;
+voiceButton.setAttribute('aria-pressed','false');
+function voiceStop(){
+ voiceActive=false;voiceGeneration++;voiceButton.setAttribute('aria-pressed','false');
+ voiceButton.title='Retomar conversación por voz';voiceButton.classList.remove('voice-active');
+ try{voiceRecognizer?.abort();}catch(_){}
+ try{window.speechSynthesis?.cancel();}catch(_){}
+ voiceSpeaking=false;notice.textContent='Llamada finalizada · El historial permanece guardado';
+}
+function voiceListen(){
+ if(!voiceActive||voiceSpeaking||pending||!SpeechRecognition)return;
+ const generation=voiceGeneration;
+ const recognition=new SpeechRecognition();voiceRecognizer=recognition;
+ recognition.lang='es-MX';recognition.continuous=false;recognition.interimResults=true;
+ let finalText='';
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   const item=event.results[i],value=item[0]?.transcript||'';
+   if(item.isFinal)finalText+=value+' ';else interim+=value;
+  }
+  if(voiceActive&&generation===voiceGeneration)notice.textContent='Escuchando · '+(finalText||interim);
+ };
+ recognition.onerror=event=>{
+  if(!voiceActive||generation!==voiceGeneration)return;
+  if(['not-allowed','service-not-allowed','audio-capture'].includes(event.error)){voiceStop();notice.textContent='No se pudo acceder al micrófono. Revisa los permisos.';}
+ };
+ recognition.onend=()=>{
+  if(!voiceActive||generation!==voiceGeneration)return;
+  const heard=finalText.trim();
+  if(heard){
+   message.value=heard;
+   notice.textContent='Consultando el motor IQIA · '+heard;
+   form.requestSubmit();
+  }else setTimeout(()=>{if(voiceActive&&generation===voiceGeneration)voiceListen();},350);
+ };
+ try{recognition.start();}catch(_){voiceStop();notice.textContent='No se pudo iniciar el reconocimiento de voz.';}
+}
+function voiceSpeak(text){
+ if(!voiceActive||!window.speechSynthesis){if(voiceActive)voiceListen();return;}
+ const generation=voiceGeneration;
+ const clean=String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*#_\x60]/g,'').slice(0,2200).trim();
+ if(!clean){voiceListen();return;}
+ voiceSpeaking=true;
+ const utterance=new SpeechSynthesisUtterance(clean);
+ utterance.lang='es-MX';utterance.rate=1.02;
+ utterance.onend=utterance.onerror=()=>{voiceSpeaking=false;if(voiceActive&&generation===voiceGeneration)voiceListen();};
+ try{window.speechSynthesis.speak(utterance);}catch(_){voiceSpeaking=false;voiceListen();}
+}
+voiceButton.addEventListener('click',()=>{
+ if(voiceActive){voiceStop();return;}
+ if(!SpeechRecognition){notice.textContent='Este navegador no ofrece reconocimiento de voz. Puedes continuar por texto sin perder el historial.';return;}
+ voiceActive=true;voiceGeneration++;voiceButton.setAttribute('aria-pressed','true');
+ voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
+ notice.textContent='Llamada activa · Retomando la conversación guardada';
+ voiceListen();
+});
+document.addEventListener('visibilitychange',()=>{
+ // Never pretend the microphone remains live when the browser suspends the page.
+ if(document.hidden&&voiceActive){try{voiceRecognizer?.abort();}catch(_){}}
+ else if(!document.hidden&&voiceActive&&!pending&&!voiceSpeaking)voiceListen();
+});
+
 load();
 </script>
 </body>
