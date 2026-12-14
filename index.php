@@ -236,12 +236,13 @@ function pdfWorkflow(j){
  const pos=steps.findIndex(s=>s.key===phase);
  return steps.map((s,i)=>({...s,state:j.status==='completed'||s.key==='request'||(pos>=0&&i<pos)?'done':s.key===phase?(j.status==='failed'?'failed':j.status==='running'&&j.background?.job_worker_active?'active':'queued'):'waiting'}));
 }
-function watchPdf(el,job,animate=true){
+function watchPdf(el,job,animate=true,onUpdate=null){
  const id=Number(job.id);if(!Number.isSafeInteger(id)||id<1)return;
- if(pdfWatchers.has(id)){pdfWatchers.get(id).el=el;return;}
- const w={el,job,active:false,stopped:false,timer:null,errors:0,lastView:'',polling:false,lastKick:0,wake:null,wasPending:job.status!=='completed'};pdfWatchers.set(id,w);
+ if(pdfWatchers.has(id)){const existing=pdfWatchers.get(id);existing.el=el;if(onUpdate)existing.onUpdate=onUpdate;return;}
+ const w={el,job,active:false,stopped:false,timer:null,errors:0,lastView:'',polling:false,lastKick:0,wake:null,onUpdate,wasPending:job.status!=='completed'};pdfWatchers.set(id,w);
  function display(){
   const j=w.job,b=w.el;
+  if(typeof w.onUpdate==='function'){try{w.onUpdate(j);}catch(e){console.warn('PDF progress observer:',e);}}
   function completed(){if(w.wasPending){notice.classList.remove('error');notice.textContent=j.output==='text'?(j.execution_profile==='lookup'?'✓ Consulta completada y guardada.':'✓ Investigación terminada y guardada.'):'✓ Documento listo y guardado.';}w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);}
   if(j.status==='completed'&&j.output==='text'&&typeof j.result_text==='string'){if(j.execution_profile==='lookup'){renderAnswer(b,j.result_text);addDocumentButton(b,j.result_text);}else if(!showResearchCard(b,j.result_text,b.dataset.topic||'',true,animate))renderAnswer(b,j.result_text);completed();return;}
   if(j.status==='cancelled'){w.stopped=true;clearTimeout(w.timer);pdfWatchers.delete(id);b.replaceChildren();const c=workNode('div','work-card');c.append(workHeader('Trabajo detenido','Avance conservado'),workNode('div','work-meta','No se iniciarán más etapas. Una llamada ya enviada puede generar consumo.'));b.append(c);notice.textContent='Trabajo detenido.';return;}
@@ -421,7 +422,20 @@ async function voiceRunTool(name,callId,args){
   }else if(data.pdf_job){
    voiceResultStatus.textContent='Generando documento…';
    if(data.background)data.pdf_job.background=data.background;
-   watchPdf(voiceLiveBubble,data.pdf_job);
+   let lastPhase='',completedNotified=false;
+   const voiceJobId=Number(data.pdf_job.id);
+   watchPdf(voiceLiveBubble,data.pdf_job,true,(job)=>{
+    if(Number(job.id)!==voiceJobId)return;
+    if(job.artifact||job.status==='completed'){
+     voiceResultStatus.textContent=job.artifact?'Documento terminado · Listo para descargar':'Trabajo terminado';
+     if(!completedNotified){completedNotified=true;notice.textContent='✓ Documento terminado y guardado. Puedes descargarlo desde el chat.';}
+    }else if(job.status==='failed'){voiceResultStatus.textContent='Generación interrumpida · Revisa el detalle';}
+    else if(job.status==='cancelled'){voiceResultStatus.textContent='Trabajo detenido';}
+    else{
+     const phase=job.phase||job.stage||'';
+     if(phase!==lastPhase){lastPhase=phase;const steps=pdfWorkflow(job),active=steps.find(x=>x.state==='active'||x.state==='queued');voiceResultStatus.textContent=active?'En proceso · '+active.name:'Generando documento…';}
+    }
+   });
    // The watcher displays the same progress, finished PDF card and download control as text chat.
   }else if(!isPdf){
    voiceResultStatus.textContent='Resultados disponibles';
