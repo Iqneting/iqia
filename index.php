@@ -15,7 +15,7 @@ header('Cache-Control: no-store');
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fafaf9">
+<meta name="theme-color" content="#f6f8f5">
 <title>IQIA — Tu asistente inteligente</title>
 <style>
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202124;background:#fafaf9;color-scheme:light;--muted:#64676c;--line:#e5e5e5}
@@ -67,6 +67,71 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:1
 .call-screen .call-minimize{position:absolute;top:14px;right:16px;border:1px solid #d5e6d9;background:#fff;border-radius:12px;padding:9px 13px;color:#23563c;z-index:4;font-weight:600}
 .call-screen.minimized .call-minimize{display:none}
 .voice-result-head .voice-chat-btn{border:0;background:#e8f2ec;border-radius:10px;width:auto;padding:8px 12px;font-size:12px;font-weight:600;color:#195838}
+
+/* Straipy workspace refresh — responsive, calm and accessible. */
+:root{--ink:#19251f;--muted:#66736b;--line:#e2e9e3;--surface:#fff;--accent:#16834b;--accent-soft:#eaf5ee;--shadow:0 16px 50px rgba(21,49,30,.07)}
+html{scroll-behavior:smooth}
+body{color:var(--ink);background:#f6f8f5;background-image:radial-gradient(ellipse 75% 45% at 50% 4%,rgba(212,233,218,.5),transparent 72%);background-attachment:fixed}
+header{height:76px;flex-wrap:nowrap;justify-content:flex-end;border-bottom:1px solid rgba(221,231,222,.85);background:rgba(255,255,255,.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);position:relative;z-index:2}
+header .brand{margin-right:auto;font-size:24px;letter-spacing:-1.35px;color:#173d29}header .brand span{color:#23965a}
+header>a{padding:10px 13px;border-radius:12px;text-decoration:none!important;color:#476252!important;font-size:13px!important;font-weight:600;white-space:nowrap;transition:background .2s,color .2s}
+header>a:hover{background:var(--accent-soft);color:#145d37!important}
+header form .icon{width:40px;height:40px;background:#f2f6f2}
+main{padding:30px 24px 70px;align-items:center;min-height:0}
+.center{max-width:790px}
+.mark{width:76px;height:76px;border:1px solid #cfe5d4;background:linear-gradient(145deg,#fff,#eaf6ed);border-radius:25px;box-shadow:0 12px 35px #1e7b3b12;color:#1d7446;font-size:31px;letter-spacing:-2px;animation:straipyEnter .65s cubic-bezier(.2,.8,.2,1) both}
+h1{font-weight:720;font-size:clamp(31px,4vw,49px);letter-spacing:-2.1px;color:#193c29}
+.intro{font-size:16px;color:#75847a;margin-bottom:32px}
+.composer{border:1px solid #dce8df;border-radius:26px;padding:17px 18px 13px;background:rgba(255,255,255,.98);box-shadow:var(--shadow),0 2px 8px #143e1b08;transition:border-color .2s,box-shadow .2s,transform .2s}
+.composer:focus-within{border-color:#73bd91;box-shadow:0 0 0 4px #1e995014,0 16px 44px #123b2114}
+.composer textarea{min-height:72px;padding:8px 6px;font-size:16px;line-height:1.55;resize:vertical}
+.composer textarea::placeholder{color:#98a59b}
+.actions{gap:10px}.actions .icon{width:45px;height:45px;border:1px solid #e1ebe4;background:#f6f9f6;color:#365c43;transition:transform .18s,background .18s,box-shadow .18s}
+.actions .icon:hover:not(:disabled){transform:translateY(-2px);background:#e9f4ed;box-shadow:0 5px 14px #173d2313}
+.actions .send{background:#18834a;border-color:#18834a;color:#fff;box-shadow:0 5px 13px #18834a25}
+.actions .send:hover:not(:disabled){background:#126d3d;box-shadow:0 7px 19px #18834a36}
+.actions .icon:active:not(:disabled){transform:scale(.94)}
+.thread{gap:18px;max-height:min(61dvh,780px);padding:10px 7px 16px;scrollbar-width:thin;scrollbar-color:#cbdccf transparent}
+.message{font-size:15px;line-height:1.7;animation:straipyEnter .25s ease-out both}
+.message.user{background:#e8f3ea;border:1px solid #dceadf;border-radius:19px 19px 6px 19px;max-width:min(85%,620px);padding:13px 17px}
+.message.assistant{background:transparent;padding:13px 7px}
+.active .center{display:flex;flex-direction:column;min-height:calc(100dvh - 180px)}
+.active .thread{flex:1;max-height:none;min-height:0}
+.active .composer{position:sticky;bottom:14px;z-index:3}
+.active main,.active .center{min-width:0}
+.notice{font-size:13px}.note{font-size:12px;color:#89958c;margin-top:16px}
+footer{color:#97a59b}
+.call-screen{background:#f5faf6;background-image:radial-gradient(circle at 50% 35%,#e0f1e5 0,transparent 50%);color:#173b27}
+.call-avatar{background:linear-gradient(140deg,#f8fff9,#dcefe1);border-color:#b4d7c0;color:#187c47}
+.call-control,.call-minimize{transition:transform .18s,box-shadow .18s,background .18s}
+.call-control:hover,.call-minimize:hover{transform:translateY(-2px);box-shadow:0 8px 22px #174b2718}
+.call-control:active{transform:scale(.95)}
+@keyframes straipyEnter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){
+ header{height:62px;padding:0 14px;gap:5px;overflow-x:auto;scrollbar-width:none}
+ header::-webkit-scrollbar{display:none}
+ header .brand{font-size:21px;position:sticky;left:0;background:rgba(255,255,255,.95);padding-right:8px;z-index:1}
+ header>a{font-size:12px!important;padding:8px 9px}
+ header form .icon{width:36px;height:36px}
+ main{padding:20px 14px calc(35px + env(safe-area-inset-bottom))}
+ .center{max-width:100%}.mark{width:66px;height:66px;border-radius:22px;margin-bottom:24px}
+ h1{font-size:clamp(29px,7vw,38px);letter-spacing:-1.5px}
+ .intro{font-size:14px;margin-bottom:24px}
+ .composer{padding:12px 13px 10px;border-radius:22px}
+ .composer textarea{min-height:65px;font-size:16px}
+ .actions .icon{width:44px;height:44px}
+ .thread{gap:11px;max-height:60dvh;padding:5px 1px 14px}
+ .message{font-size:14px}.message.user{max-width:91%}
+ .active .center{min-height:calc(100dvh - 140px)}
+ .active .composer{bottom:max(8px,env(safe-area-inset-bottom))}
+ .note{line-height:1.5;margin-top:12px}
+ footer{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
+ .call-screen{padding:calc(env(safe-area-inset-top) + 52px) 18px calc(env(safe-area-inset-bottom) + 34px)}
+ .call-avatar{width:136px;height:136px;font-size:51px}
+ .call-controls{gap:22px}
+}
+@media(max-width:390px){header .brand{font-size:19px}header>a{padding:7px 6px;font-size:11px!important}main{padding-inline:10px}.actions .icon{width:42px;height:42px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark,.message{animation:none}.composer,.actions .icon,.call-control,.call-minimize{transition:none}}
 </style>
 </head>
 <body>
