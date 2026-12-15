@@ -172,9 +172,9 @@ footer{color:#97a59b}
 <div id="research-body" class="research-body"></div><div id="research-actions" class="research-actions"></div>
 </dialog>
 
-<section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="Llamada con Straipy">
- <div class="call-top">Straipy · Llamada de voz</div><button type="button" class="call-minimize" id="call-minimize">Ver chat ↘</button><button type="button" class="call-expand" id="call-expand" aria-label="Ampliar llamada">↗</button>
- <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">Straipy</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
+<section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="En llamada">
+ <div class="call-top">En llamada</div><button type="button" class="call-minimize" id="call-minimize">Ver chat ↘</button><button type="button" class="call-expand" id="call-expand" aria-label="Ampliar llamada">↗</button>
+ <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">En llamada</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
  <section class="live-board" id="live-board" hidden aria-label="Panel visual de llamada"><div class="live-board-head"><div><span class="live-board-eyebrow">STRAIPY · LIVE DISPLAY</span><h3>En tu pantalla</h3></div><button type="button" id="live-board-close" aria-label="Ocultar panel visual">×</button></div><div class="live-board-cards" id="live-board-cards" aria-live="polite"></div><div class="live-board-foot"><span class="live-board-dot"></span>La conversación continúa en tiempo real</div></section><aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" class="voice-chat-btn" id="voice-chat-btn">Ver en chat</button><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
   <button type="button" class="call-control" id="call-mute" aria-label="Silenciar micrófono" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
   <button type="button" class="call-control hangup" id="call-hangup" aria-label="Colgar llamada"><svg viewBox="0 0 24 24"><path d="M3 15v-3c5-5 13-5 18 0v3l-4 2-2-4H9l-2 4z"/></svg></button>
@@ -673,7 +673,7 @@ async function voiceStart(){
   // Playback stalls can occur on mobile even when the WebRTC peer is connected.
   audio.addEventListener('waiting',()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Recuperando sonido…';}});
   audio.addEventListener('stalled',()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Recuperando sonido…';}});
-  audio.addEventListener('playing',()=>{if(generation===voiceGeneration&&voiceActive&&voiceSpeaking)callState.textContent='Straipy está hablando…';});
+  audio.addEventListener('playing',()=>{if(generation===voiceGeneration&&voiceActive&&voiceSpeaking)callState.textContent='En llamada · Hablando…';});
   audio.addEventListener('pause',()=>{if(generation===voiceGeneration&&voiceActive&&audio.srcObject&&pc.connectionState==='connected')voiceResumeAudio();});
   document.addEventListener('visibilitychange',()=>{if(generation===voiceGeneration&&voiceActive&&!document.hidden)voiceResumeAudio();},{signal:voiceAbortController.signal});
   pc.ontrack=event=>{if(generation!==voiceGeneration)return;audio.srcObject=event.streams[0];voiceResumeAudio();};
@@ -691,7 +691,7 @@ async function voiceStart(){
   pc.onconnectionstatechange=()=>{
    if(generation!==voiceGeneration)return;
    const state=pc.connectionState;
-   if(state==='connected'){voiceDiagnostic('peer_connected');voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'En llamada · Te escucho';return;}
+   if(state==='connected'){voiceDiagnostic('peer_connected');voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'En llamada · Hablando…':'En llamada · Te escucho';return;}
    if(state==='disconnected'){voiceDiagnostic('peer_disconnected');callState.textContent='Reconectando audio…';voiceClearDisconnect();try{pc.restartIce();}catch(_){}voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
    if(state==='failed'){voiceDiagnostic('peer_failed');callState.textContent='Restableciendo conexión…';voiceRecoveryAttempts++;try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},20000);return;}
    if(state==='closed')voiceStop();
@@ -723,7 +723,7 @@ async function voiceStart(){
     if(data.type==='input_audio_buffer.speech_started'){voiceUserSpeaking=true;voiceLastTurnAt=Date.now();if(!voiceResponseBusy&&!voiceSpeaking)callState.textContent='Te escucho…';}
     if(data.type==='input_audio_buffer.speech_stopped'||data.type==='input_audio_buffer.committed'){voiceUserSpeaking=false;voiceLastTurnAt=Date.now();}
     if(data.type==='response.created'){voiceToolReplies=[];voiceStallRecoveries=0;voiceRecoveryPending=false;}
-    if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='Straipy está respondiendo…';}
+    if(data.type==='response.created'){voiceResponseBusy=true;callState.textContent='En llamada · Respondiendo…';}
     if(data.type==='response.done'){
      const shouldRecover=voiceRecoveryPending;voiceRecoveryPending=false;
      voiceResponseBusy=false;voiceLastTurnAt=Date.now();
@@ -739,7 +739,7 @@ async function voiceStart(){
     }
     if(data.type==='output_audio_buffer.started'){
      voiceSpeaking=true;
-     callState.textContent='Straipy está hablando…';
+     callState.textContent='En llamada · Hablando…';
      callScreen.classList.add('speaking');
      voiceResumeAudio();
     }
