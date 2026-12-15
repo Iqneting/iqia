@@ -133,6 +133,14 @@ footer{color:#97a59b}
 @media(max-width:390px){header .brand{font-size:19px}header>a{padding:7px 6px;font-size:11px!important}main{padding-inline:10px}.actions .icon{width:42px;height:42px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark,.message{animation:none}.composer,.actions .icon,.call-control,.call-minimize{transition:none}}
 .voice-call-launch{background:#e6f4eb!important;border-color:#b9dec6!important;color:#167c45!important;box-shadow:0 3px 12px #17784216}.voice-call-launch:hover:not(:disabled){background:#d9f0e2!important;box-shadow:0 5px 18px #1778422a!important}.voice-call-launch.voice-active{background:#d9eee1!important;color:#126e3b!important}@media(prefers-reduced-motion:reduce){.voice-call-launch{transition:none}}
+
+.live-board{position:absolute;z-index:3;left:clamp(12px,4vw,40px);right:clamp(12px,4vw,40px);top:clamp(90px,19dvh,180px);max-height:55dvh;overflow:hidden;background:#ffffffed;backdrop-filter:blur(18px);border:1px solid #d6e9dc;border-radius:25px;box-shadow:0 25px 70px #123b2530;text-align:left;display:flex;flex-direction:column;animation:straipyEnter .32s ease-out both}
+.live-board[hidden]{display:none!important}.live-board-head{display:flex;justify-content:space-between;align-items:center;padding:17px 20px;border-bottom:1px solid #e8efe9}.live-board-eyebrow{font-size:10px;letter-spacing:.16em;color:#16834b;font-weight:750}.live-board-head h3{font-size:19px;margin:5px 0 0}.live-board-head button{border:0;border-radius:50%;width:34px;height:34px;background:#eff5f0;font-size:23px;color:#3d624b}
+.live-board-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;overflow-y:auto;padding:16px}.live-card{padding:18px;border:1px solid #e1ebe3;border-radius:19px;background:linear-gradient(150deg,#fff,#f5faf6);animation:straipyEnter .3s ease both;min-width:0}.live-card-title{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#587261}.live-card-value{display:block;font-size:clamp(25px,4vw,40px);line-height:1.2;letter-spacing:-.045em;margin:12px 0;color:#173d28;overflow-wrap:anywhere}.live-card-subtitle{font-size:13px;color:#43594b}.live-card-source{font-size:11px;color:#829388;margin-top:12px}.live-board-foot{border-top:1px solid #e8efe9;padding:11px 19px;font-size:11px;color:#64806c;display:flex;gap:8px;align-items:center}.live-board-dot{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 4px #16a34a18}
+.call-screen.minimized .live-board{display:none!important}
+@media(max-width:600px){.live-board{top:calc(env(safe-area-inset-top) + 90px);max-height:58dvh;border-radius:22px}.live-board-cards{grid-template-columns:1fr 1fr;padding:11px;gap:9px}.live-card{padding:13px;border-radius:15px}.live-card-value{font-size:clamp(22px,6vw,31px)}.live-board-head{padding:12px 15px}.live-board-head h3{font-size:16px}.live-board-foot{padding:9px 13px}}
+@media(max-width:370px){.live-board-cards{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.live-board,.live-card{animation:none}}
 </style>
 </head>
 <body>
@@ -167,7 +175,7 @@ footer{color:#97a59b}
 <section class="call-screen" id="call-screen" hidden role="dialog" aria-modal="true" aria-label="Llamada con Straipy">
  <div class="call-top">Straipy · Llamada de voz</div><button type="button" class="call-minimize" id="call-minimize">Ver chat ↘</button><button type="button" class="call-expand" id="call-expand" aria-label="Ampliar llamada">↗</button>
  <div><div class="call-avatar" aria-hidden="true">S</div><div style="height:65px"></div><h2 class="call-name">Straipy</h2><p class="call-state" id="call-state" role="status">Conectando…</p><div class="call-timer" id="call-timer">00:00</div></div>
- <aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" class="voice-chat-btn" id="voice-chat-btn">Ver en chat</button><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
+ <section class="live-board" id="live-board" hidden aria-label="Panel visual de llamada"><div class="live-board-head"><div><span class="live-board-eyebrow">STRAIPY · LIVE DISPLAY</span><h3>En tu pantalla</h3></div><button type="button" id="live-board-close" aria-label="Ocultar panel visual">×</button></div><div class="live-board-cards" id="live-board-cards" aria-live="polite"></div><div class="live-board-foot"><span class="live-board-dot"></span>La conversación continúa en tiempo real</div></section><aside class="voice-result" id="voice-result" hidden aria-label="Información de la llamada"><div class="voice-result-head"><strong id="voice-result-title">Investigación</strong><button type="button" class="voice-chat-btn" id="voice-chat-btn">Ver en chat</button><button type="button" id="voice-result-close" aria-label="Cerrar información">×</button></div><div class="voice-result-status" id="voice-result-status">Consultando…</div><div class="voice-result-body" id="voice-result-body"></div></aside><div class="call-bottom"><div class="call-controls">
   <button type="button" class="call-control" id="call-mute" aria-label="Silenciar micrófono" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
   <button type="button" class="call-control hangup" id="call-hangup" aria-label="Colgar llamada"><svg viewBox="0 0 24 24"><path d="M3 15v-3c5-5 13-5 18 0v3l-4 2-2-4H9l-2 4z"/></svg></button>
  </div><p class="call-hint">Habla con naturalidad. Puedes interrumpir la respuesta.<br>Para regresar al chat, cuelga la llamada.</p></div>
@@ -464,10 +472,10 @@ function voiceRingStart(){
 }
 
 function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Llamando a Straipy…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
-function callHide(){voiceRestoreResult();callScreen.classList.remove('minimized');voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
+function callHide(){liveBoard.hidden=true;liveBoardHidden=false;liveCards.clear();liveBoardCards.replaceChildren();voiceRestoreResult();callScreen.classList.remove('minimized');voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
 function callConnected(){voiceRingStop();callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
 document.getElementById('call-minimize').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();});
-document.getElementById('call-expand').addEventListener('click',()=>{callScreen.classList.remove('minimized');voiceBringResult();});
+document.getElementById('call-expand').addEventListener('click',()=>{callScreen.classList.remove('minimized');if(liveCards.size&&!liveBoardHidden)liveBoard.hidden=false;voiceBringResult();});
 document.getElementById('voice-chat-btn').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;});
 callHangup.addEventListener('click',()=>voiceStop());
 callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
@@ -478,6 +486,35 @@ function voiceClearDisconnect(){if(voiceDisconnectTimer!==null){clearTimeout(voi
 
 const voiceResult=document.getElementById('voice-result'),voiceResultTitle=document.getElementById('voice-result-title'),voiceResultStatus=document.getElementById('voice-result-status'),voiceResultBody=document.getElementById('voice-result-body');
 document.getElementById('voice-result-close').addEventListener('click',()=>{voiceResult.hidden=true;});
+
+const liveBoard=document.getElementById('live-board'),liveBoardCards=document.getElementById('live-board-cards');
+const liveCards=new Map();let liveBoardHidden=false;
+document.getElementById('live-board-close').addEventListener('click',()=>{liveBoardHidden=true;liveBoard.hidden=true;});
+function voiceDisplayCard(args){
+ const title=String(args.title||'').trim().slice(0,80),raw=String(args.value||'').trim().slice(0,120);
+ if(!title||!raw)return {ok:false,error:'Falta título o valor'};
+ const kind=['money','text','number'].includes(args.kind)?args.kind:'text';
+ let shown=raw;
+ if(kind==='money'){
+  const amount=Number(raw.replace(/[$,\\s]/g,''));
+  if(!Number.isFinite(amount)||amount<0)return {ok:false,error:'Importe inválido'};
+  shown=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:2}).format(amount);
+ }
+ const key=title.toLocaleLowerCase('es-MX');
+ let card=liveCards.get(key);
+ if(!card){card=document.createElement('article');card.className='live-card';liveCards.set(key,card);liveBoardCards.append(card);}
+ card.replaceChildren();
+ const heading=document.createElement('div');heading.className='live-card-title';heading.textContent=title;
+ const value=document.createElement('strong');value.className='live-card-value';value.textContent=shown;
+ const subtitle=document.createElement('div');subtitle.className='live-card-subtitle';subtitle.textContent=String(args.subtitle||'').slice(0,160);
+ const source=document.createElement('div');source.className='live-card-source';source.textContent=String(args.source||'Información de la conversación').slice(0,160);
+ card.append(heading,value,subtitle,source);
+ liveBoardHidden=false;liveBoard.hidden=false;callScreen.classList.remove('minimized');
+ card.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ // Mirror the visual result into the saved conversation without duplicating the audio transcript.
+ voiceSave('assistant','[Panel visual] '+title+': '+shown+(subtitle.textContent?' · '+subtitle.textContent:'')+' · '+source.textContent,'live_'+crypto.randomUUID());
+ return {ok:true,displayed:true,title,value:shown};
+}
 let voiceLiveBubble=null;
 function voiceRestoreResult(){
  if(voiceLiveBubble&&voiceLiveBubble.parentElement===voiceResultBody){document.getElementById('thread').append(voiceLiveBubble);document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;}
@@ -662,6 +699,7 @@ async function voiceStart(){
     const data=JSON.parse(event.data);
     if(data.type==='conversation.item.input_audio_transcription.completed'&&data.transcript)voiceSave('user',data.transcript,data.item_id||data.event_id);
     if((data.type==='response.output_audio_transcript.done'||data.type==='response.audio_transcript.done')&&data.transcript)voiceSave('assistant',data.transcript,data.item_id||data.event_id);
+    if(data.type==='response.function_call_arguments.done'&&data.name==='display_live_card'&&data.call_id){let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}voiceToolOutput(data.call_id,voiceDisplayCard(args));}
     if(data.type==='response.function_call_arguments.done'&&['create_pdf','research'].includes(data.name)&&data.call_id){let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}voiceRunTool(data.name,data.call_id,args);}
     if(data.type==='response.function_call_arguments.done'&&data.name==='recall_memory'&&data.call_id){
      let args={};try{args=JSON.parse(data.arguments||'{}');}catch(_){}
