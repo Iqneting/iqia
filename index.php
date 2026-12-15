@@ -653,10 +653,13 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();voiceRingStart();notice.textContent='Llamando…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();callState.textContent='Preparando llamada…';notice.textContent='Preparando conexión de voz…';
  let pc=null,stream=null,audio=null;
  try{
-  const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
+  const sessionAbort=new AbortController(),sessionTimeout=setTimeout(()=>sessionAbort.abort(),25000);
+  let response;
+  try{response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store',signal:sessionAbort.signal});}
+  finally{clearTimeout(sessionTimeout);}
   const rawSession=await response.text();
   let session=null;
   try{session=rawSession?JSON.parse(rawSession):null;}catch(_){}
@@ -666,6 +669,7 @@ async function voiceStart(){
   }
   if(!response.ok||!session.client_secret)throw Error(session.error||'No se pudo autenticar la llamada (HTTP '+response.status+').');
   if(generation!==voiceGeneration)return;
+  callState.textContent='Activando micrófono…';
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
   if(generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return;}
   pc=new RTCPeerConnection();voiceConnection=pc;voiceStream=stream;
@@ -698,7 +702,7 @@ async function voiceStart(){
   };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
-  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){voiceRingStop();callState.textContent='En llamada · Te escucho';voiceFlushAnnouncements();}};
+  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){voiceRingStop();callConnected();callState.textContent='En llamada · Te escucho';voiceFlushAnnouncements();}};
   dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive){voiceDiagnostic('data_channel_closed');callState.textContent='Canal de voz desconectado. Reconecta la llamada.';}};
   dc.onmessage=event=>{
    try{
@@ -750,12 +754,17 @@ async function voiceStart(){
     }
    }catch(_){}
   };
+  callState.textContent='Estableciendo conexión…';
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-  const answer=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',headers:{Authorization:'Bearer '+session.client_secret,'Content-Type':'application/sdp'},body:offer.sdp});
+  const callAbort=new AbortController(),callTimeout=setTimeout(()=>callAbort.abort(),20000);
+  let answer;
+  try{answer=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',headers:{Authorization:'Bearer '+session.client_secret,'Content-Type':'application/sdp'},body:offer.sdp,signal:callAbort.signal});}
+  finally{clearTimeout(callTimeout);}
   if(!answer.ok)throw Error('El proveedor rechazó la conexión de audio ('+answer.status+').');
   await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
   if(generation!==voiceGeneration){voiceStop();return;}
   voiceActive=true;voiceDiagnostic('call_started');
+  callState.textContent='Conectando audio…';voiceRingStart();
   voiceClearHealth();
   voiceHealthTimer=setInterval(()=>{
    if(generation!==voiceGeneration||!voiceActive)return;
@@ -779,12 +788,13 @@ async function voiceStart(){
 
    }
   },4000);
-  callConnected();callState.textContent='En llamada · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
+  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
   voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
   notice.textContent='En llamada · Te escucho';
  }catch(error){
   if(generation!==voiceGeneration)return;
-  voiceStop();notice.textContent=error?.name==='NotAllowedError'?'Permite el micrófono para llamar.':(error?.message||'No se pudo iniciar la llamada.');
+  const msg=error?.name==='NotAllowedError'?'Permite el micrófono para llamar.':error?.name==='AbortError'?'La conexión tardó demasiado. Comprueba tu red e intenta nuevamente.':(error?.message||'No se pudo iniciar la llamada.');
+  voiceStop();notice.textContent=msg;
  }
 }
 voiceButton.addEventListener('click',()=>{if(voiceActive){voiceStop();return;}if(!voiceButton.disabled)voiceStart();});
