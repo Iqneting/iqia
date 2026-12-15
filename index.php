@@ -639,7 +639,7 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceRingStop();voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceRecoveryPending=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceBackgroundSince=0;voiceRingStop();voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceRecoveryPending=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
  voiceButton.title='Llamar a Straipy';voiceButton.classList.remove('voice-active');
@@ -782,14 +782,31 @@ async function voiceStart(){
  }
 }
 voiceButton.addEventListener('click',()=>{if(voiceActive){voiceStop();return;}if(!voiceButton.disabled)voiceStart();});
+let voiceBackgroundSince=0;
 document.addEventListener('visibilitychange',()=>{
- if(!voiceActive||document.hidden)return;
+ if(!voiceActive)return;
+ if(document.hidden){
+  voiceBackgroundSince=Date.now();
+  voiceDiagnostic('app_backgrounded');
+  return; // Keep WebRTC, microphone and remote audio alive while the browser permits it.
+ }
+ const awayMs=voiceBackgroundSince?Date.now()-voiceBackgroundSince:0;
+ voiceBackgroundSince=0;
+ voiceDiagnostic('app_foregrounded');
  if(voiceAudio?.paused&&voiceAudio?.srcObject)voiceAudio.play().catch(()=>{callState.textContent='Toca la pantalla para activar el audio';});
- if(voiceConnection?.connectionState==='disconnected')callState.textContent='Reconectando audio…';
+ if(voiceConnection?.connectionState==='disconnected'){try{voiceConnection.restartIce();}catch(_){}callState.textContent='Reconectando audio…';}
+ else if(voiceChannel?.readyState==='open'){
+  callState.textContent=awayMs>0?'De vuelta en Straipy · Llamada activa':'Llamada activa · Te escucho';
+  // A provider-visible, no-response context note allows Straipy to understand a return
+  // without pretending the user spoke or interrupting a live answer.
+  if(awayMs>1500){
+   try{voiceChannel.send(JSON.stringify({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:'[Evento de interfaz, no pronunciado por el usuario: regresó a Straipy después de '+Math.round(awayMs/1000)+' segundos en segundo plano. No saludes ni respondas a este evento; continúa escuchando normalmente.]'}]}}));}catch(e){console.warn('Voice foreground context',e);}
+  }
+ }
 });
 callScreen.addEventListener('pointerdown',()=>{if(voiceActive&&voiceAudio?.paused&&voiceAudio?.srcObject)voiceAudio.play().catch(()=>{});},{passive:true});
 window.addEventListener('online',()=>{if(voiceActive&&voiceConnection?.connectionState==='disconnected'){try{voiceConnection.restartIce();}catch(_){}callState.textContent='Reconectando llamada…';}});
-window.addEventListener('pagehide',()=>{if(voiceActive)voiceStop();});
+window.addEventListener('pagehide',()=>{if(voiceActive)voiceDiagnostic('page_unloading');});
 
 load();
 </script>
