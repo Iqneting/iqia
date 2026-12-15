@@ -657,8 +657,14 @@ async function voiceStart(){
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
-  const session=await response.json();
-  if(!response.ok||!session.client_secret)throw Error(session.error||'No se pudo autenticar la llamada.');
+  const rawSession=await response.text();
+  let session=null;
+  try{session=rawSession?JSON.parse(rawSession):null;}catch(_){}
+  if(!session||typeof session!=='object'){
+   voiceDiagnostic('session_invalid_json');
+   throw Error(response.status===401?'Tu sesión venció. Inicia sesión nuevamente.':response.status===403?'Tu sesión necesita renovarse. Recarga Straipy.':'El servidor de llamadas no respondió correctamente (HTTP '+response.status+'). Intenta de nuevo.');
+  }
+  if(!response.ok||!session.client_secret)throw Error(session.error||'No se pudo autenticar la llamada (HTTP '+response.status+').');
   if(generation!==voiceGeneration)return;
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
   if(generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return;}
