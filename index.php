@@ -471,14 +471,14 @@ function voiceRingStart(){
  }catch(_){voiceRingStop();}
 }
 
-function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Llamando a Straipy…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
+function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Llamando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
 function callHide(){liveBoard.hidden=true;liveBoardHidden=false;liveCards.clear();liveBoardCards.replaceChildren();voiceRestoreResult();callScreen.classList.remove('minimized');voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
 function callConnected(){voiceRingStop();callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
 document.getElementById('call-minimize').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();});
 document.getElementById('call-expand').addEventListener('click',()=>{callScreen.classList.remove('minimized');if(liveCards.size&&!liveBoardHidden)liveBoard.hidden=false;voiceBringResult();});
 document.getElementById('voice-chat-btn').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;});
 callHangup.addEventListener('click',()=>voiceStop());
-callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'Llamada activa · Te escucho';});
+callMute.addEventListener('click',()=>{const muted=callMute.getAttribute('aria-pressed')!=='true';voiceStream?.getAudioTracks().forEach(t=>t.enabled=!muted);callMute.setAttribute('aria-pressed',String(muted));callMute.setAttribute('aria-label',muted?'Activar micrófono':'Silenciar micrófono');callState.textContent=muted?'Micrófono silenciado':'En llamada · Te escucho';});
 
 let voiceActive=false,voiceSpeaking=false,voiceConnection=null,voiceStream=null,voiceAudio=null,voiceChannel=null,voiceGeneration=0;
 let voiceDisconnectTimer=null,voiceRecoveryAttempts=0,voiceAudioLastPlay=0,voiceAbortController=new AbortController();
@@ -653,7 +653,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();voiceRingStart();notice.textContent='Llamando a Straipy…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();voiceRingStart();notice.textContent='Llamando…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -685,20 +685,20 @@ async function voiceStart(){
   }
   stream.getAudioTracks().forEach(track=>{
    track.addEventListener('mute',()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='Micrófono interrumpido temporalmente…';});
-   track.addEventListener('unmute',()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='Llamada activa · Te escucho';});
+   track.addEventListener('unmute',()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='En llamada · Te escucho';});
    track.addEventListener('ended',()=>{if(generation===voiceGeneration&&voiceActive)callState.textContent='El sistema cerró el micrófono. Vuelve a llamar.';});
   });
   pc.onconnectionstatechange=()=>{
    if(generation!==voiceGeneration)return;
    const state=pc.connectionState;
-   if(state==='connected'){voiceDiagnostic('peer_connected');voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'Llamada activa · Te escucho';return;}
+   if(state==='connected'){voiceDiagnostic('peer_connected');voiceClearDisconnect();voiceRecoveryAttempts=0;voiceResumeAudio();if(voiceActive)callState.textContent=voiceSpeaking?'Straipy está hablando…':'En llamada · Te escucho';return;}
    if(state==='disconnected'){voiceDiagnostic('peer_disconnected');callState.textContent='Reconectando audio…';voiceClearDisconnect();try{pc.restartIce();}catch(_){}voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState==='disconnected'){voiceStop();notice.textContent='Se perdió la conexión. Vuelve a llamar.';}},25000);return;}
    if(state==='failed'){voiceDiagnostic('peer_failed');callState.textContent='Restableciendo conexión…';voiceRecoveryAttempts++;try{pc.restartIce();}catch(_){}voiceClearDisconnect();voiceDisconnectTimer=setTimeout(()=>{if(generation===voiceGeneration&&pc.connectionState!=='connected'){voiceStop();notice.textContent='No fue posible restablecer el audio.';}},20000);return;}
    if(state==='closed')voiceStop();
   };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
-  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){voiceRingStop();callState.textContent='Straipy respondió · Te escucho';voiceFlushAnnouncements();}};
+  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){voiceRingStop();callState.textContent='En llamada · Te escucho';voiceFlushAnnouncements();}};
   dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive){voiceDiagnostic('data_channel_closed');callState.textContent='Canal de voz desconectado. Reconecta la llamada.';}};
   dc.onmessage=event=>{
    try{
@@ -730,7 +730,7 @@ async function voiceStart(){
      if(data.response?.status==='failed')voiceDiagnostic('response_failed');
      if(data.response?.status==='failed')console.warn('Realtime response failed',data.response.status_details);
      if(!voiceSpeaking){
-      callState.textContent='Llamada activa · Te escucho';
+      callState.textContent='En llamada · Te escucho';
       callScreen.classList.remove('speaking');
       if(shouldRecover&&!voiceUserSpeaking&&voiceChannel?.readyState==='open'){
        voiceResponseBusy=true;try{voiceChannel.send(JSON.stringify({type:'response.create'}));voiceDiagnostic('response_recovery_resumed');}catch(e){voiceResponseBusy=false;console.warn('Recovery response',e);}
@@ -746,7 +746,7 @@ async function voiceStart(){
     if(data.type==='output_audio_buffer.stopped'||data.type==='output_audio_buffer.cleared'){
      voiceSpeaking=false;
      callScreen.classList.remove('speaking');
-     if(!voiceResponseBusy){callState.textContent='Llamada activa · Te escucho';voiceSendNextResponse();}
+     if(!voiceResponseBusy){callState.textContent='En llamada · Te escucho';voiceSendNextResponse();}
     }
    }catch(_){}
   };
@@ -779,9 +779,9 @@ async function voiceStart(){
 
    }
   },4000);
-  callConnected();callState.textContent='Llamada activa · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
+  callConnected();callState.textContent='En llamada · Te escucho';voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','true');
   voiceButton.title='Finalizar llamada';voiceButton.classList.add('voice-active');
-  notice.textContent='Llamada real activa · Te escucho';
+  notice.textContent='En llamada · Te escucho';
  }catch(error){
   if(generation!==voiceGeneration)return;
   voiceStop();notice.textContent=error?.name==='NotAllowedError'?'Permite el micrófono para llamar.':(error?.message||'No se pudo iniciar la llamada.');
@@ -802,7 +802,7 @@ document.addEventListener('visibilitychange',()=>{
  if(voiceAudio?.paused&&voiceAudio?.srcObject)voiceAudio.play().catch(()=>{callState.textContent='Toca la pantalla para activar el audio';});
  if(voiceConnection?.connectionState==='disconnected'){try{voiceConnection.restartIce();}catch(_){}callState.textContent='Reconectando audio…';}
  else if(voiceChannel?.readyState==='open'){
-  callState.textContent=awayMs>0?'De vuelta en Straipy · Llamada activa':'Llamada activa · Te escucho';
+  callState.textContent=awayMs>0?'En llamada · Te escucho':'En llamada · Te escucho';
   // A provider-visible, no-response context note allows Straipy to understand a return
   // without pretending the user spoke or interrupting a live answer.
   if(awayMs>1500){
