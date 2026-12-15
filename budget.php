@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/db.php';
+require_once __DIR__.'/saas.php';
 require_once __DIR__.'/efficiency.php';
 /** A single ledger covers every billable HTTP attempt. No credentials or prompt contents stored. */
 function iqia_budget_scope(int $cid,string $key): void {
@@ -33,6 +34,7 @@ function iqia_budget_unlock(PDO $db,string $lock): void {
     $q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);
 }
 function iqia_budget_check(PDO $db,int $cid): void {
+    if(!iqia_saas_access_allowed($db,$cid))throw new RuntimeException('budget_quota_paused');
     $p=iqia_budget_policy($db,$cid);$c=iqia_budget_counts($db,$cid);
     if((int)$p['quota_paused'])throw new RuntimeException('budget_quota_paused');
     if(((int)$p['daily_calls']>0&&(int)$c['daily_calls']>=(int)$p['daily_calls'])||((int)$p['monthly_calls']>0&&(int)$c['monthly_calls']>=(int)$p['monthly_calls']))throw new RuntimeException('budget_limit');

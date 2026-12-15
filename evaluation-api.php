@@ -9,7 +9,7 @@ if(!isset($_SESSION['user_id'],$_SESSION['company_id'],$_SESSION['csrf']))eval_j
 $cid=(int)$_SESSION['company_id'];$uid=(int)$_SESSION['user_id'];$csrf=$_SESSION['csrf'];session_write_close();
 try{
     $db=iqia_db();$q=$db->prepare('SELECT role FROM iqia_users WHERE company_id=? AND id=?');$q->execute([$cid,$uid]);
-    if($q->fetchColumn()!=='owner')eval_json(['error'=>'Acceso exclusivo del propietario.'],403);
+    if(!iqia_saas_is_master($db,$cid,(string)$q->fetchColumn()))eval_json(['error'=>'Acceso exclusivo del propietario.'],403);
     iqia_eval_schema($db);
     $suite=($_GET['suite']??'')==='advanced'?IQIA_ADVANCED_SUITE:IQIA_EVAL_SUITE;
     if($_SERVER['REQUEST_METHOD']==='GET'){

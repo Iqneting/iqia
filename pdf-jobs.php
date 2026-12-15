@@ -183,7 +183,7 @@ function iqia_pdf_job_step(PDO $db,int $cid,int $uid,int $id,string $key,?callab
                 $q=$db->prepare("UPDATE iqia_messages SET content=? WHERE company_id=? AND id=? AND role='assistant'");$q->execute(['PDF listo: '.$f['title'].'.'.($imageNotice!==''?' '.$imageNotice:''),$cid,$j['message_id']]);
                 if($imageNotice!=='')$spec['image_notice']=$imageNotice;
                 $spec['sources_final']=count($e['sources']??[]);$spec['batches_final']=(int)($e['batches_done']??0);
-                $q=$db->prepare("UPDATE iqia_pdf_jobs SET artifact_id=?,spec_json=?,stage='done',status='completed',error_message=NULL,payload_json='{}',evidence_json=NULL WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");$q->execute([$aid,json_encode($spec,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);$db->commit();
+                $q=$db->prepare("UPDATE iqia_pdf_jobs SET artifact_id=?,spec_json=?,stage='done',status='completed',error_message=NULL,payload_json='{}',evidence_json=? WHERE id=? AND company_id=? AND user_id=? AND stage='design' AND status='running'");$q->execute([$aid,json_encode($spec,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode(['plan'=>$e['plan']],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),$id,$cid,$uid]);$db->commit();
             }else throw new RuntimeException('pdf_invalid_stage');
         }catch(Throwable $e){
             if($db->inTransaction())$db->rollBack();

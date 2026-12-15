@@ -5,7 +5,7 @@ iqia_session();
 header('Content-Type: text/html; charset=UTF-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $error='';$initial=false;$available=false;$configured=false;
-$destination=iqia_login_destination($_GET['next']??null);
+$next=$_GET['next']??null;
 try {
     $db=iqia_db();
     $initial=(int)$db->query('SELECT COUNT(*) FROM iqia_users')->fetchColumn()===0;
@@ -56,11 +56,12 @@ try {
             $hash=count($rows)===1?$rows[0]['password_hash']:'$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
             $valid=password_verify($password,$hash);
             if(!$valid||count($rows)!==1)throw new DomainException('Correo o contraseña incorrectos.');
+            if(!iqia_saas_access_allowed($db,(int)$rows[0]['company_id']))throw new DomainException('Cuenta suspendida o prueba vencida. Contacta a IQneting.');
             iqia_login($rows[0]);
         }
-        header('Location: '.$destination,true,303);exit;
+        header('Location: '.iqia_authenticated_destination($db,$next),true,303);exit;
     }
-    if(isset($_SESSION['user_id'])){header('Location: '.$destination,true,303);exit;}
+    if(isset($_SESSION['user_id'])){header('Location: '.iqia_authenticated_destination($db,$next),true,303);exit;}
 }catch(DomainException $e){$error=$e->getMessage();}
 catch(Throwable $e){http_response_code(503);$error='No se pudo completar la operación. Revisa la instalación.';error_log('IQIA auth: '.get_class($e).' / '.$e->getCode());}
 ?>
@@ -69,4 +70,4 @@ catch(Throwable $e){http_response_code(503);$error='No se pudo completar la oper
 <?php if($available&&(!$initial||$configured)):?><form method="post"><input type="hidden" name="csrf" value="<?=iqia_e($_SESSION['csrf'])?>">
 <?php if($initial):?><label for="company">Empresa</label><input id="company" name="company" value="IQneting" required maxlength="190"><label for="key">Clave privada de instalación</label><input id="key" name="setup_key" type="password" autocomplete="off" required><?php endif;?>
 <label for="email">Correo</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required><label for="pw">Contraseña</label><input id="pw" name="password" type="password" autocomplete="<?=$initial?'new-password':'current-password'?>" <?=$initial?'minlength="12"':''?> maxlength="72" required><button type="submit"><?=$initial?'Crear cuenta maestra':'Iniciar sesión'?></button></form>
-<?php elseif($initial):?><p>Configura la clave privada de instalación en el archivo de configuración del servidor.</p><?php endif;?></main></body></html>
+<?php elseif($initial):?><p>Configura la clave privada de instalación en el archivo de configuración del servidor.</p><?php endif;?><?php if($available&&!$initial):?><p>¿Nuevo en Straipy? <a href="register.php">Crea tu espacio</a></p><?php endif;?></main></body></html>

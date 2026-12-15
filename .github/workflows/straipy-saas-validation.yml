@@ -1,0 +1,34 @@
+name: Straipy SaaS validation
+on:
+  push:
+    branches:
+      - feature/straipy-saas-mvp-20261214
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  php-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: zip, pdo_mysql, pdo_sqlite, mbstring, dom
+          coverage: none
+      - name: PHP syntax validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Voice JavaScript syntax and integration regression checks
+        run: python3 tests/voice-regression.py
+      - name: Office exporter prerequisites
+        run: |
+          php -r 'if (!class_exists("ZipArchive")) {fwrite(STDERR, "ZipArchive missing\n");exit(1);} echo "ZipArchive ready\n";'
+          php -l document-export.php
+      - name: PDF to editable Word end-to-end smoke tests
+        run: bash tests/word-export-smoke.sh
+      - name: Confirm isolation of SaaS branch
+        run: |
+          test "${GITHUB_REF_NAME}" = "feature/straipy-saas-mvp-20261214"

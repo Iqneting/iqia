@@ -1,0 +1,70 @@
+name: Deploy Straipy SaaS to Hostinger
+on:
+  # Hostinger native Git integration handles normal SaaS publication.
+  # Keep SFTP as an explicitly invoked fallback, never run it on push.
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY-SAAS to publish the isolated SaaS branch'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: straipy-saas-hostinger
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/feature/straipy-saas-mvp-20261214' && inputs.confirm == 'DEPLOY-SAAS'
+    runs-on: ubuntu-latest
+    environment: straipy-saas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: zip, pdo_mysql, mbstring
+      - name: Validate PHP before publishing
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Check isolated destination and credentials
+        env:
+          HOST: ${{ secrets.SAAS_SFTP_HOST }}
+          USER: ${{ secrets.SAAS_SFTP_USER }}
+          KEY: ${{ secrets.SAAS_SFTP_KEY }}
+          PORT: ${{ vars.SAAS_SFTP_PORT }}
+          REMOTE_DIR: ${{ vars.SAAS_REMOTE_DIR }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for key in HOST USER KEY REMOTE_DIR; do
+            if [ -z "${!key}" ]; then
+              echo "::error title=Missing Hostinger configuration::Required $key is empty. Configure SAAS_SFTP_HOST, SAAS_SFTP_USER, SAAS_SFTP_KEY in environment straipy-saas secrets and SAAS_REMOTE_DIR in its variables."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          case "$REMOTE_DIR" in
+            /*) ;;
+            *) echo 'SAAS_REMOTE_DIR must be absolute' >&2; exit 1;;
+          esac
+          case "$REMOTE_DIR" in
+            /|/public_html|*/../*|*/..) echo 'Refusing broad or unsafe deploy directory' >&2; exit 1;;
+          esac
+          printf '%s\n' "$KEY" > /tmp/straipy-saas-key
+          chmod 600 /tmp/straipy-saas-key
+          echo "Deploy target validated (directory withheld)"
+      - name: Publish only SaaS application via SFTP
+        env:
+          HOST: ${{ secrets.SAAS_SFTP_HOST }}
+          USER: ${{ secrets.SAAS_SFTP_USER }}
+          PORT: ${{ vars.SAAS_SFTP_PORT }}
+          REMOTE_DIR: ${{ vars.SAAS_REMOTE_DIR }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+          PORT="${PORT:-22}"
+          lftp -e "set sftp:connect-program 'ssh -a -x -i /tmp/straipy-saas-key -o StrictHostKeyChecking=accept-new -p $PORT'; set net:max-retries 2; mirror --reverse --verbose --only-newer --exclude-glob .git/** --exclude-glob .github/** --exclude-glob .env --exclude-glob .env.* --exclude-glob vendor/** --exclude-glob uploads/** --exclude-glob storage/** --exclude-glob *.sql ./ $REMOTE_DIR; bye" -u "$USER" "sftp://$HOST"
+          rm -f /tmp/straipy-saas-key
