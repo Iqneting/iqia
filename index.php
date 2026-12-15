@@ -132,6 +132,7 @@ footer{color:#97a59b}
 }
 @media(max-width:390px){header .brand{font-size:19px}header>a{padding:7px 6px;font-size:11px!important}main{padding-inline:10px}.actions .icon{width:42px;height:42px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark,.message{animation:none}.composer,.actions .icon,.call-control,.call-minimize{transition:none}}
+.voice-call-launch{background:#e6f4eb!important;border-color:#b9dec6!important;color:#167c45!important;box-shadow:0 3px 12px #17784216}.voice-call-launch:hover:not(:disabled){background:#d9f0e2!important;box-shadow:0 5px 18px #1778422a!important}.voice-call-launch.voice-active{background:#d9eee1!important;color:#126e3b!important}@media(prefers-reduced-motion:reduce){.voice-call-launch{transition:none}}
 </style>
 </head>
 <body>
@@ -146,11 +147,11 @@ footer{color:#97a59b}
 <div id="attachments" class="attachment-list" aria-live="polite"></div><input id="attachment-input" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.docx,.xlsx,.pptx" hidden>
 <div class="actions">
 <button class="icon" type="button" id="attach" aria-label="Adjuntar archivos" title="Adjuntar archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 11.5l-9.5 9.5a5 5 0 01-7-7L15 3.5a3.5 3.5 0 015 5L9.5 19a1.5 1.5 0 01-2-2L17 7.5"/></svg></button>
-<button class="icon" type="button" id="voice" aria-label="Conversar por voz" title="Conversar por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg></button>
+<button class="icon voice-call-launch" type="button" id="voice" aria-label="Llamar a Straipy" title="Llamar a Straipy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.6 3a2 2 0 0 1-.6 1.8L7.3 10a16 16 0 0 0 6.7 6.7l1.5-1.8a2 2 0 0 1 1.8-.6l3 .6a2 2 0 0 1 1.7 2Z"/></svg></button>
 <button class="icon send" type="submit" aria-label="Enviar mensaje" title="Enviar mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 </div></form>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
-<p class="note">Las conversaciones completadas se guardan en tu cuenta privada. Toca el micrófono para iniciar una llamada de voz.</p>
+<p class="note">Las conversaciones completadas se guardan en tu cuenta privada. Toca el teléfono para llamar a Straipy.</p>
 </section></main>
 <footer>IQIA · IQneting</footer>
 <div class="thinking" id="thinking" hidden role="status" aria-live="polite">
@@ -434,9 +435,37 @@ message.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isCom
 const voiceButton=document.getElementById('voice');
 const callScreen=document.getElementById('call-screen'),callState=document.getElementById('call-state'),callTimer=document.getElementById('call-timer'),callMute=document.getElementById('call-mute'),callHangup=document.getElementById('call-hangup');
 let callStartedAt=0,callClock=null;
-function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Conectando…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
+let voiceRingContext=null,voiceRingTimer=null;
+function voiceRingStop(){
+ if(voiceRingTimer!==null){clearInterval(voiceRingTimer);voiceRingTimer=null;}
+ if(voiceRingContext){const context=voiceRingContext;voiceRingContext=null;context.close().catch(()=>{});}
+}
+function voiceRingStart(){
+ voiceRingStop();
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ try{
+  const context=new AC();voiceRingContext=context;context.resume().catch(()=>{});
+  const pulse=()=>{
+   if(voiceRingContext!==context||context.state==='closed')return;
+   const now=context.currentTime;
+   for(const start of [0,.42])for(const hz of [440,480]){
+    const oscillator=context.createOscillator(),gain=context.createGain();
+    oscillator.type='sine';oscillator.frequency.value=hz;
+    gain.gain.setValueAtTime(0,now+start);
+    gain.gain.linearRampToValueAtTime(.022,now+start+.025);
+    gain.gain.setValueAtTime(.022,now+start+.27);
+    gain.gain.linearRampToValueAtTime(0,now+start+.31);
+    oscillator.connect(gain);gain.connect(context.destination);
+    oscillator.start(now+start);oscillator.stop(now+start+.32);
+   }
+  };
+  pulse();voiceRingTimer=setInterval(pulse,2700);
+ }catch(_){voiceRingStop();}
+}
+
+function callShow(){callScreen.classList.remove('minimized');callScreen.hidden=false;callState.textContent='Llamando a Straipy…';callTimer.textContent='00:00';callScreen.classList.remove('speaking');}
 function callHide(){voiceRestoreResult();callScreen.classList.remove('minimized');voiceResult.hidden=true;callScreen.hidden=true;callScreen.classList.remove('speaking');clearInterval(callClock);callClock=null;callStartedAt=0;callMute.setAttribute('aria-pressed','false');}
-function callConnected(){callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
+function callConnected(){voiceRingStop();callStartedAt=Date.now();clearInterval(callClock);callClock=setInterval(()=>{const sec=Math.floor((Date.now()-callStartedAt)/1000);callTimer.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
 document.getElementById('call-minimize').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();});
 document.getElementById('call-expand').addEventListener('click',()=>{callScreen.classList.remove('minimized');voiceBringResult();});
 document.getElementById('voice-chat-btn').addEventListener('click',()=>{callScreen.classList.add('minimized');voiceRestoreResult();document.getElementById('thread').scrollTop=document.getElementById('thread').scrollHeight;});
@@ -573,10 +602,10 @@ async function voiceRecall(callId,query){
 
 function voiceSpeak(_text){} // Text chat remains separate; realtime audio speaks through the remote track.
 function voiceStop(){
- voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceRecoveryPending=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
+ voiceRingStop();voiceGeneration++;voiceClearHealth();voiceAbortController.abort();voiceAbortController=new AbortController();voiceActive=false;voiceSpeaking=false;voiceResponseBusy=false;voiceUserSpeaking=false;voiceRecoveryPending=false;voiceToolReplies=[];voicePendingAnnouncements=[];voiceRecoveryAttempts=0;voiceClearDisconnect();callHide();
  if(voiceSaveFailures)notice.textContent='Algunos turnos de voz no pudieron guardarse.';
  voiceButton.disabled=false;voiceButton.setAttribute('aria-pressed','false');
- voiceButton.title='Iniciar llamada real';voiceButton.classList.remove('voice-active');
+ voiceButton.title='Llamar a Straipy';voiceButton.classList.remove('voice-active');
  try{voiceChannel?.close();}catch(_){}
  try{voiceConnection?.close();}catch(_){}
  try{voiceStream?.getTracks().forEach(t=>t.stop());}catch(_){}
@@ -587,7 +616,7 @@ function voiceStop(){
 }
 async function voiceStart(){
  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){notice.textContent='Tu navegador no permite llamadas WebRTC.';return;}
- const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();notice.textContent='Conectando llamada real…';
+ const generation=++voiceGeneration;voiceSessionId='v'+crypto.randomUUID().replace(/-/g,'');voiceSeenEvents=new Set();voiceSaveFailures=0;voiceRecoveryAttempts=0;voiceToolReplies=[];voiceUserSpeaking=false;voiceLastEventAt=Date.now();voiceLastTurnAt=Date.now();voiceErrorCount=0;voiceStallRecoveries=0;voiceRecoveryPending=false;voiceButton.disabled=true;callShow();voiceRingStart();notice.textContent='Llamando a Straipy…';
  let pc=null,stream=null,audio=null;
  try{
   const response=await fetch('realtime-session.php',{method:'POST',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:'{}',credentials:'same-origin',cache:'no-store'});
@@ -626,7 +655,7 @@ async function voiceStart(){
   };
   stream.getTracks().forEach(track=>pc.addTrack(track,stream));
   const dc=pc.createDataChannel('oai-events');voiceChannel=dc;
-  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){callState.textContent='Llamada activa · Te escucho';voiceFlushAnnouncements();}};
+  dc.onopen=()=>{if(generation===voiceGeneration&&voiceActive){voiceRingStop();callState.textContent='Straipy respondió · Te escucho';voiceFlushAnnouncements();}};
   dc.onclose=()=>{if(generation===voiceGeneration&&voiceActive){voiceDiagnostic('data_channel_closed');callState.textContent='Canal de voz desconectado. Reconecta la llamada.';}};
   dc.onmessage=event=>{
    try{
